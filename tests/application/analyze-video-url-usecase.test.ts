@@ -2,6 +2,7 @@ import type { VideoMetadataGateway } from '@src/application/ports/VideoMetadataG
 import type { QualityOption } from '@src/domain/quality/QualityOption';
 
 import { createAnalyzeVideoUrlUseCase } from '@src/application/use-cases/AnalyzeVideoUrlUseCase';
+import { YTDLP_OUTDATED_USER_MESSAGE } from '@src/domain/ytdlp/YtdlpOutdatedPolicy';
 import { describe, expect, it, vi } from 'vitest';
 
 function gatewayWith(videoQualities: QualityOption[]): VideoMetadataGateway {
@@ -149,6 +150,27 @@ describe('AnalyzeVideoUrlUseCase', () => {
       code: 'METADATA_UNAVAILABLE',
       message: 'Could not analyze this video right now. Please try again.',
       technicalDetail: 'network down',
+    });
+  });
+
+  it('prompts to upgrade yt-dlp when YouTube refuses an outdated extractor', async () => {
+    const gateway: VideoMetadataGateway = {
+      analyzeVideo: async () => {
+        throw new Error(
+          'ERROR: [youtube] QAFWqyAKYEo: The following content is not available on this app.. Watch on the latest version of YouTube.',
+        );
+      },
+    };
+    const analyzeVideoUrl = createAnalyzeVideoUrlUseCase(gateway);
+
+    await expect(
+      analyzeVideoUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),
+    ).rejects.toMatchObject({
+      name: 'AnalyzeVideoUrlError',
+      code: 'METADATA_UNAVAILABLE',
+      message: YTDLP_OUTDATED_USER_MESSAGE,
+      technicalDetail:
+        'ERROR: [youtube] QAFWqyAKYEo: The following content is not available on this app.. Watch on the latest version of YouTube.',
     });
   });
 });

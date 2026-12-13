@@ -83,6 +83,12 @@ type MaxframeApi = {
   getDiagnostics: () => Promise<DiagnosticsReport>;
   getLogPath: () => Promise<string>;
   showItemInFolder: (filePath: string) => Promise<void>;
+  windowControls?: {
+    minimize: () => Promise<void>;
+    toggleMaximize: () => Promise<void>;
+    close: () => Promise<void>;
+    startDragging: () => Promise<void>;
+  };
 };
 
 declare global {

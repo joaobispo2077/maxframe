@@ -172,10 +172,9 @@ export function summarizeQueue(model: QueueModel): SummaryCounts {
     else if (!j.formatChoice) awaitingFormat += 1;
     else if (!j.downloadStarted) queuedReady += 1;
 
-    if (model.activeJobId === j.id) {
-      if (j.phase === 'download') downloading += 1;
-      if (j.phase === 'post') postProcessing += 1;
-    }
+    const isActive = model.activeJobId === j.id;
+    downloading += Number(isActive && j.phase === 'download');
+    postProcessing += Number(isActive && j.phase === 'post');
   }
 
   let historyComplete = 0;

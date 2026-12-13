@@ -14,7 +14,9 @@ import {
 
 import { PanelCard } from '../components/PanelCard.js';
 import {
+  getDebugModePreference,
   getLastOutputFolder,
+  setDebugModePreference,
   setDefaultOutputMode,
   type OutputMode,
 } from '../lib/appPreferences.js';
@@ -24,6 +26,7 @@ type SettingsPageProps = {
   embedded?: boolean;
   defaultOutputMode?: OutputMode;
   onDefaultOutputModeChange?: (mode: OutputMode) => void;
+  onDebugModeChange?: (enabled: boolean) => void;
 };
 
 /**
@@ -34,10 +37,9 @@ export function SettingsPage({
   embedded = false,
   defaultOutputMode = 'mp4',
   onDefaultOutputModeChange,
+  onDebugModeChange,
 }: SettingsPageProps) {
-  const [debugMode, setDebugModeState] = useState(
-    () => localStorage.getItem('maxframe.debugMode') === 'true',
-  );
+  const [debugMode, setDebugModeState] = useState(getDebugModePreference);
   const [logPath, setLogPath] = useState<string | null>(null);
   const lastOutputFolder = getLastOutputFolder();
 
@@ -48,7 +50,8 @@ export function SettingsPage({
   function toggleDebugMode() {
     const next = !debugMode;
     setDebugModeState(next);
-    localStorage.setItem('maxframe.debugMode', String(next));
+    setDebugModePreference(next);
+    onDebugModeChange?.(next);
     void window.maxframeApi.setDebugMode(next);
   }
 
@@ -65,12 +68,7 @@ export function SettingsPage({
 
   const content = (
     <VStack gap={6} align="stretch">
-      <HStack
-        justify="space-between"
-        align="center"
-        flexWrap="wrap"
-        gap={3}
-      >
+      <HStack justify="space-between" align="center" flexWrap="wrap" gap={3}>
         <Heading size="lg" letterSpacing="tight">
           Settings
         </Heading>

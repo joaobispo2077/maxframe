@@ -1,0 +1,31 @@
+[package]
+name = "maxframe-desktop"
+version = "1.1.0"
+description = "Maxframe Windows desktop app"
+edition = "2021"
+rust-version = "1.85"
+
+[[bin]]
+name = "Maxframe"
+path = "src/main.rs"
+
+[features]
+default = []
+custom-protocol = ["tauri/custom-protocol"]
+desktop-test-fixtures = []
+portable = ["dep:tempfile"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+url = "2"
+tempfile = { version = "3", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }

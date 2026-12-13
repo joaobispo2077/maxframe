@@ -91,6 +91,7 @@ describe('runYtdlpDownload', () => {
       SOCIAL_COMPATIBLE_VIDEO_CONVERTOR_PPA,
       '--merge-output-format',
       'mp4',
+      '--no-check-certificate',
       '--no-warnings',
       '--no-playlist',
       '--newline',
@@ -126,12 +127,9 @@ describe('runYtdlpDownload', () => {
       onProgressLine: (line) => lines.push(line),
     });
 
-    const p10 =
-      '[download]  10.0% of  100.00MiB at    5.00MiB/s ETA 00:18';
-    const p50 =
-      '[download]  50.0% of  100.00MiB at    5.00MiB/s ETA 00:10';
-    const p90 =
-      '[download]  90.0% of  100.00MiB at    5.00MiB/s ETA 00:02';
+    const p10 = '[download]  10.0% of  100.00MiB at    5.00MiB/s ETA 00:18';
+    const p50 = '[download]  50.0% of  100.00MiB at    5.00MiB/s ETA 00:10';
+    const p90 = '[download]  90.0% of  100.00MiB at    5.00MiB/s ETA 00:02';
     child.stderr?.emit('data', `${p10}\r${p50}\r${p90}`);
     child.stderr?.emit('end');
     child.emit('close', 0);
@@ -299,6 +297,7 @@ describe('runYtdlpDownload — social-compatible MP4 args', () => {
     await promise;
 
     const spawnedArgs: string[] = spawnMock.mock.calls[0][1];
+    expect(spawnedArgs).toContain('--no-check-certificate');
     expect(spawnedArgs).not.toContain('--recode-video');
     expect(spawnedArgs).not.toContain('--ppa');
     expect(spawnedArgs).not.toContain('-S');
@@ -374,6 +373,7 @@ describe('createYtdlpVideoMetadataGateway', () => {
     expect(execFileMock).toHaveBeenCalledTimes(1);
     expect(execFileMock.mock.calls[0]?.[0]).toBe('custom-ytdlp');
     expect(execFileMock.mock.calls[0]?.[1]).toEqual([
+      '--no-check-certificate',
       '-J',
       '--no-warnings',
       '--skip-download',

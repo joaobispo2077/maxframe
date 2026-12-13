@@ -115,4 +115,27 @@ describe('App debug mode', () => {
       screen.queryByRole('button', { name: /copy report/i }),
     ).not.toBeInTheDocument();
   });
+
+  it('shows diagnostics after debug mode is enabled from Settings', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(null);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {});
+    setupMaxframeApi({
+      analyzeVideoUrl: vi.fn().mockRejectedValue(new Error('yt-dlp not found')),
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+    expect(window.maxframeApi.setDebugMode).toHaveBeenCalledWith(true);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Analyze' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /^Video URLs$/i }), {
+      target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /analyze quality/i }));
+
+    expect(
+      await screen.findByRole('button', { name: /copy report/i }),
+    ).toBeInTheDocument();
+  });
 });

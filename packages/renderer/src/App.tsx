@@ -5,9 +5,12 @@ import { AppShell } from './components/AppShell.js';
 import { useActiveDownload } from './hooks/useActiveDownload.js';
 import { useAnalyzeFlow } from './hooks/useAnalyzeFlow.js';
 import { useAppNavigation } from './hooks/useAppNavigation.js';
-import { setDefaultOutputMode } from './lib/appPreferences.js';
 import { useDownloadQueue } from './hooks/useDownloadQueue.js';
 import { useQueueRunner } from './hooks/useQueueRunner.js';
+import {
+  getDebugModePreference,
+  setDefaultOutputMode,
+} from './lib/appPreferences.js';
 import { PAGE_SUBTITLES } from './lib/pageSubtitles.js';
 import { SettingsPage } from './pages/SettingsPage.js';
 import { AnalyzeView } from './views/AnalyzeView.js';
@@ -21,9 +24,7 @@ function App() {
     padLeft: 0,
     padRight: 0,
   });
-  const [debugMode] = useState(
-    () => localStorage.getItem('maxframe.debugMode') === 'true',
-  );
+  const [debugMode, setDebugMode] = useState(getDebugModePreference);
 
   const queue = useDownloadQueue();
   const analyze = useAnalyzeFlow({
@@ -99,6 +100,7 @@ function App() {
       {activeTab === 'settings' ? (
         <SettingsPage
           embedded
+          onDebugModeChange={setDebugMode}
           defaultOutputMode={analyze.outputMode}
           onDefaultOutputModeChange={(mode) => {
             setDefaultOutputMode(mode);

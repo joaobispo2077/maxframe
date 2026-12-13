@@ -1,7 +1,16 @@
 const DEFAULT_OUTPUT_MODE_KEY = 'maxframe.defaultOutputMode';
 const LAST_OUTPUT_FOLDER_KEY = 'maxframe.lastOutputFolder';
+const DEBUG_MODE_KEY = 'maxframe.debugMode';
 
 export type OutputMode = 'mp3' | 'mp4';
+
+export function getDebugModePreference(): boolean {
+  return localStorage.getItem(DEBUG_MODE_KEY) === 'true';
+}
+
+export function setDebugModePreference(enabled: boolean): void {
+  localStorage.setItem(DEBUG_MODE_KEY, String(enabled));
+}
 
 export function getDefaultOutputMode(): OutputMode {
   const stored = localStorage.getItem(DEFAULT_OUTPUT_MODE_KEY);

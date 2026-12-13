@@ -1,14 +1,12 @@
+import { useReducer } from 'react';
+
 import {
   createEmptyQueueModel,
   enqueueJobs,
 } from '@src/domain/download-queue/model.js';
-import {
-  queueReducer,
-  type QueueAction,
-} from '@ui/hooks/useDownloadQueue';
-import { useQueueRunner } from '@ui/hooks/useQueueRunner';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useReducer } from 'react';
+import { queueReducer } from '@ui/hooks/useDownloadQueue';
+import { useQueueRunner } from '@ui/hooks/useQueueRunner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const QUALITY = {
@@ -52,15 +50,10 @@ function useHarness(
 }
 
 describe('useQueueRunner', () => {
-  let progressListener: ((payload: { line: string }) => void) | undefined;
-  let downloadResolve: ((value: { outputPath: string }) => void) | undefined;
-
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
     localStorage.setItem('maxframe.lastOutputFolder', 'C:\\Batch');
-    progressListener = undefined;
-    downloadResolve = undefined;
 
     window.maxframeApi = {
       getInitialAppState: vi.fn(),
@@ -71,18 +64,8 @@ describe('useQueueRunner', () => {
         }
         return analyzeResult(url, 'bbb', 'Video B');
       }),
-      downloadVideo: vi.fn(
-        () =>
-          new Promise<{ outputPath: string }>((resolve) => {
-            downloadResolve = resolve;
-          }),
-      ),
-      subscribeDownloadProgress: vi.fn((listener) => {
-        progressListener = listener;
-        return () => {
-          progressListener = undefined;
-        };
-      }),
+      downloadVideo: vi.fn(() => new Promise<{ outputPath: string }>(() => {})),
+      subscribeDownloadProgress: vi.fn(() => () => {}),
       cancelDownload: vi.fn().mockResolvedValue({ canceled: true }),
       pickOutputFolder: vi.fn().mockResolvedValue({
         canceled: false,
@@ -215,7 +198,9 @@ describe('useQueueRunner', () => {
       expect(result.current.model.historyJobs).toHaveLength(1);
     });
 
-    expect(localStorage.getItem('maxframe.lastOutputFolder')).toBe('C:\\Picked');
+    expect(localStorage.getItem('maxframe.lastOutputFolder')).toBe(
+      'C:\\Picked',
+    );
   });
 
   it('fails job when resolveBestDownload returns undefined', async () => {
@@ -229,9 +214,7 @@ describe('useQueueRunner', () => {
     });
 
     const { result } = renderHook(() =>
-      useHarness([
-        { id: 'j1', url: 'https://www.youtube.com/watch?v=nobest' },
-      ]),
+      useHarness([{ id: 'j1', url: 'https://www.youtube.com/watch?v=nobest' }]),
     );
 
     await act(async () => {
@@ -250,7 +233,10 @@ describe('useQueueRunner', () => {
 
   it('does not start when analyze download is busy', async () => {
     const { result } = renderHook(() =>
-      useHarness([{ id: 'j1', url: 'https://www.youtube.com/watch?v=aaa' }], true),
+      useHarness(
+        [{ id: 'j1', url: 'https://www.youtube.com/watch?v=aaa' }],
+        true,
+      ),
     );
 
     await act(async () => {

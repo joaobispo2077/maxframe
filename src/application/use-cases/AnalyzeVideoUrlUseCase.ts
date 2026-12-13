@@ -15,6 +15,7 @@ import {
   canonicalYoutubeWatchUrl,
   parseYoutubeVideoId,
 } from '../../domain/video/youtubeVideoId.js';
+import { userFacingMessageForYtdlpError } from '../../domain/ytdlp/YtdlpOutdatedPolicy.js';
 import { AnalyzeVideoUrlError } from '../errors/AnalyzeVideoErrors.js';
 
 const METADATA_UNAVAILABLE_MESSAGE =
@@ -60,10 +61,11 @@ export function createAnalyzeVideoUrlUseCase(
         canonicalYoutubeWatchUrl(videoUrl),
       );
     } catch (error: unknown) {
+      const detail = boundTechnicalDetail(error);
       throw new AnalyzeVideoUrlError(
         'METADATA_UNAVAILABLE',
-        METADATA_UNAVAILABLE_MESSAGE,
-        boundTechnicalDetail(error),
+        userFacingMessageForYtdlpError(detail, METADATA_UNAVAILABLE_MESSAGE),
+        detail,
       );
     }
 

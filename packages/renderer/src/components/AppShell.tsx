@@ -1,3 +1,5 @@
+import type { TitleBarInset } from './TitleBar.js';
+
 import type { ReactNode } from 'react';
 
 import { Box, Container, VStack } from '@chakra-ui/react';
@@ -5,8 +7,6 @@ import { Box, Container, VStack } from '@chakra-ui/react';
 import { PageHeader } from './PageHeader.js';
 import { PanelCard } from './PanelCard.js';
 import { TitleBar } from './TitleBar.js';
-
-import type { TitleBarInset } from './TitleBar.js';
 
 type AppShellProps = {
   isPortable: boolean;
@@ -30,10 +30,9 @@ export function AppShell({
       <TitleBar {...titleBarInset} />
       <Box
         pt={titleBarInset.height > 0 ? `${titleBarInset.height}px` : undefined}
-        py={{ base: 6, md: 10 }}
         px={4}
       >
-        <Container maxW="960px">
+        <Container maxW="960px" py={{ base: 6, md: 10 }}>
           <PanelCard>
             <VStack gap={6} align="stretch">
               <PageHeader

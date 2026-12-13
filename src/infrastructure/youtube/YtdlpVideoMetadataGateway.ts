@@ -10,9 +10,10 @@ import { mapYtdlpAudioFormatsToQualityOptions } from './mapYtdlpAudioFormatsToQu
 import { mapYtdlpFormatsToQualityOptions } from './mapYtdlpFormatsToQualityOptions.js';
 import { resolveYtdlpExecutable } from './resolveYtdlpExecutable.js';
 import { asString, isRecord } from './ytdlpParseHelpers.js';
+import { withYtdlpTlsArgs } from './ytdlpTlsArgs.js';
 
 const execFileAsync = promisify(execFile);
-const JSON_ARGS = ['-J', '--no-warnings', '--skip-download'] as const;
+const JSON_ARGS = withYtdlpTlsArgs(['-J', '--no-warnings', '--skip-download']);
 
 export type YtdlpGatewayOptions = {
   /** Executable name or path (default `yt-dlp`, resolved via `PATH`). */

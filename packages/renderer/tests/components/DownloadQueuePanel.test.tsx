@@ -1,17 +1,12 @@
 import { type ReactElement } from 'react';
 
+import { ChakraProvider } from '@chakra-ui/react';
 import {
   createEmptyQueueModel,
   enqueueJobs,
   summarizeQueue,
 } from '@src/domain/download-queue/model.js';
-import { ChakraProvider } from '@chakra-ui/react';
-import {
-  fireEvent,
-  render as rtlRender,
-  screen,
-  within,
-} from '@testing-library/react';
+import { render as rtlRender, screen, within } from '@testing-library/react';
 import { DownloadQueuePanel } from '@ui/components/DownloadQueuePanel';
 import { maxframeSystem } from '@ui/theme/maxframeTheme';
 import { describe, expect, it, vi } from 'vitest';
@@ -39,7 +34,9 @@ describe('DownloadQueuePanel', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: /download queue/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /download queue/i }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/No active queue items/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /start queue/i })).toBeDisabled();
   });
@@ -63,12 +60,16 @@ describe('DownloadQueuePanel', () => {
       />,
     );
 
-    expect(screen.queryByText(/No active queue items/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/No active queue items/i),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /start queue/i })).toBeEnabled();
     expect(
       screen.getAllByText('https://www.youtube.com/watch?v=aaa').length,
     ).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('https://youtu.be/bbb').length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText('https://youtu.be/bbb').length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it('disables move up on the first row only', () => {

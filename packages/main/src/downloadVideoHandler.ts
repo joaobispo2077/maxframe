@@ -6,6 +6,10 @@ import { BrowserWindow, dialog } from 'electron';
 import { createVideoUrl } from '../../../src/domain/video/VideoUrl.js';
 import { canonicalYoutubeWatchUrl } from '../../../src/domain/video/youtubeVideoId.js';
 import {
+  YTDLP_OUTDATED_USER_MESSAGE,
+  isOutdatedYtdlpExtractorError,
+} from '../../../src/domain/ytdlp/YtdlpOutdatedPolicy.js';
+import {
   ffmpegMissingMessage,
   probeFfmpegAvailable,
 } from '../../../src/infrastructure/ffmpeg/probeFfmpegAvailable.js';
@@ -55,7 +59,12 @@ async function resolveOutputLocation(
 ): Promise<{ filePath: string }> {
   if (params.outputDir) {
     const stem = parsePath(params.suggestedFileName).name;
-    return { filePath: join(params.outputDir, stem + parsePath(params.suggestedFileName).ext) };
+    return {
+      filePath: join(
+        params.outputDir,
+        stem + parsePath(params.suggestedFileName).ext,
+      ),
+    };
   }
   const filePath = await promptSaveFilePath(
     params.suggestedFileName,
@@ -148,21 +157,27 @@ export async function downloadVideoHandler(
     paramsForYtdlp.outputMode,
   );
 
-  await runYtdlpDownload(
-    buildRunYtdlpParams(
-      paramsForYtdlp,
-      sink,
-      formatSelector,
-      outputTemplate,
-      ffmpegExecutable,
-    ),
-  );
+  try {
+    await runYtdlpDownload(
+      buildRunYtdlpParams(
+        paramsForYtdlp,
+        sink,
+        formatSelector,
+        outputTemplate,
+        ffmpegExecutable,
+      ),
+    );
+  } catch (error: unknown) {
+    const raw = error instanceof Error ? error.message : String(error);
+    if (isOutdatedYtdlpExtractorError(raw)) {
+      throw new Error(YTDLP_OUTDATED_USER_MESSAGE);
+    }
+    throw error;
+  }
 
   const resolved =
     findYtdlpOutputFile(parsed.dir, parsed.name) ??
-    (existsSync(outputLocation.filePath)
-      ? outputLocation.filePath
-      : undefined);
+    (existsSync(outputLocation.filePath) ? outputLocation.filePath : undefined);
 
   if (!resolved) {
     throw new Error(

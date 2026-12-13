@@ -86,4 +86,28 @@ describe('downloadVideoHandler — YouTube URL canonicalization', () => {
       }),
     );
   });
+
+  it('prompts to upgrade yt-dlp when YouTube refuses an outdated extractor', async () => {
+    const { YTDLP_OUTDATED_USER_MESSAGE } = await import(
+      '@src/domain/ytdlp/YtdlpOutdatedPolicy'
+    );
+    runYtdlpDownloadMock.mockRejectedValue(
+      new Error(
+        'ERROR: [youtube] QAFWqyAKYEo: The following content is not available on this app.',
+      ),
+    );
+    const { downloadVideoHandler } = await import(
+      '../../packages/main/src/downloadVideoHandler'
+    );
+
+    await expect(
+      downloadVideoHandler({
+        url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        formatId: '137',
+        hasAudio: false,
+        suggestedFileName: 'test.mp4',
+        outputMode: 'mp4',
+      }),
+    ).rejects.toThrow(YTDLP_OUTDATED_USER_MESSAGE);
+  });
 });

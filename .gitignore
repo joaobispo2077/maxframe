@@ -154,8 +154,9 @@ specs/active/**
 .specify
 # Mutation testing outputs
 .stryker-tmp/
-reports/mutation/
-reports/stryker-incremental.json
+reports/
+cypress/screenshots/
+cypress/videos/
 
 # Optional bundled yt-dlp (see buildResources/yt-dlp/README.txt)
 /buildResources/yt-dlp/yt-dlp

@@ -1,6 +1,10 @@
+import type { QueueAction } from './useDownloadQueue.js';
+import type { QueueJob, QueueModel } from '@src/domain/download-queue/model.js';
+
+import { useCallback, useEffect, useRef, useState, type Dispatch } from 'react';
+
 import { selectNextAction } from '@src/domain/download-queue/model.js';
 import { parseYtdlpProgressLine } from '@src/domain/progress/parseYtdlpProgressLine.js';
-import { useCallback, useEffect, useRef, useState, type Dispatch } from 'react';
 
 import {
   getLastOutputFolder,
@@ -10,8 +14,6 @@ import {
 } from '../lib/appPreferences.js';
 import { buildSuggestedFileName } from '../lib/buildSuggestedFileName.js';
 import { resolveBestDownload } from '../lib/resolveBestDownload.js';
-import type { QueueJob, QueueModel } from '@src/domain/download-queue/model.js';
-import type { QueueAction } from './useDownloadQueue.js';
 
 type UseQueueRunnerOptions = {
   model: QueueModel;
@@ -36,6 +38,11 @@ export function useQueueRunner({
   const processingRef = useRef(false);
   const stopRequestedRef = useRef(false);
   const outputDirRef = useRef<string | undefined>(getLastOutputFolder());
+
+  // An empty queue ends the current run before later jobs can be added.
+  if (running && model.jobs.length === 0) {
+    setRunning(false);
+  }
 
   const runAnalyzeStep = useCallback(
     async (jobId: string, url: string) => {
@@ -72,8 +79,7 @@ export function useQueueRunner({
           choice: { formatId: best.formatId, hasAudio: best.hasAudio },
         });
       } catch (caught) {
-        const msg =
-          caught instanceof Error ? caught.message : 'Analyze failed';
+        const msg = caught instanceof Error ? caught.message : 'Analyze failed';
         dispatch({
           type: 'failJob',
           jobId,
@@ -162,12 +168,7 @@ export function useQueueRunner({
     if (!running || processingRef.current) return;
 
     const next = selectNextAction(model);
-    if (!next) {
-      if (model.jobs.length === 0) {
-        setRunning(false);
-      }
-      return;
-    }
+    if (!next) return;
 
     processingRef.current = true;
     void (async () => {
