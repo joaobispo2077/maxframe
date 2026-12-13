@@ -115,7 +115,10 @@ export const config = {
   path: '/',
   capabilities: [
     {
-      browserName: 'webview2',
+      // Attach to the existing target. Older drivers open about:blank in
+      // another window when given the WebView2 launch capability.
+      browserName: 'MicrosoftEdge',
+      'wdio:enforceWebDriverClassic': true,
       'ms:edgeChromium': true,
       'ms:edgeOptions': { debuggerAddress },
     },
@@ -127,6 +130,11 @@ export const config = {
   connectionRetryCount: 0,
   mochaOpts: { timeout: stage === 'live' ? 180_000 : 60_000 },
   beforeSession: launchApp,
+  async before(_capabilities, _specs, browser) {
+    await browser.switchWindow(
+      /^(https?:\/\/(tauri\.localhost|127\.0\.0\.1:1420)|tauri:\/\/localhost)\//u,
+    );
+  },
   afterSession: stopApp,
   async onPrepare() {
     await mkdir(artifacts, { recursive: true });
