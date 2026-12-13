@@ -1,0 +1,35 @@
+name: Run Maxframe desktop tests
+description: Build and exercise Maxframe with the real Windows UI and a local media fixture
+inputs:
+  suite:
+    description: Desktop test suite to run (core or full)
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Install dependencies
+      shell: pwsh
+      env:
+        CYPRESS_INSTALL_BINARY: '0'
+      run: npm ci
+
+    - name: Install and typecheck the desktop harness
+      shell: pwsh
+      run: |
+        npm --prefix tests/desktop ci
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        npm --prefix tests/desktop run typecheck
+
+    - name: Stage media binaries
+      shell: pwsh
+      run: npm run desktop:media -- --download
+
+    - name: Build Windows desktop test app
+      shell: pwsh
+      run: npm run desktop:build:test
+
+    - name: Run the desktop suite
+      shell: pwsh
+      env:
+        MAXFRAME_DESKTOP_SUITE: ${{ inputs.suite }}
+      run: npm run test:desktop

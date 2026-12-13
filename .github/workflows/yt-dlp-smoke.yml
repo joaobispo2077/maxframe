@@ -1,8 +1,15 @@
-# Optional maintainer check: real yt-dlp + ffmpeg on PATH (not run on PRs by default).
+# Optional maintainer check: real yt-dlp on PATH / a pinned old binary.
+# Hits YouTube over the network, so it is not part of default PR CI.
 name: yt-dlp smoke (optional)
 
 on:
   workflow_dispatch:
+  schedule:
+    # Weekly, after the Stryker full job (06:00 UTC Mondays).
+    - cron: '0 7 * * 1'
+
+env:
+  PINNED_OUTDATED_YTDLP_VERSION: '2025.08.11'
 
 jobs:
   versions:
@@ -15,10 +22,45 @@ jobs:
       - name: ffmpeg -version
         run: ffmpeg -hide_banner -version
 
-      - name: yt-dlp (pip)
+      - name: Download the current yt-dlp executable
         run: |
-          python3 -m pip install --user yt-dlp
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/yt-dlp-current"
+          curl -fsSL -o "$RUNNER_TEMP/yt-dlp-current/yt-dlp" \
+            "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux"
+          chmod +x "$RUNNER_TEMP/yt-dlp-current/yt-dlp"
+          echo "$RUNNER_TEMP/yt-dlp-current" >> "$GITHUB_PATH"
 
       - name: yt-dlp --version
         run: yt-dlp --version
+
+  outdated-extractor:
+    name: Outdated extractor upgrade prompt
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24.10'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --force
+
+      - name: Download pinned outdated yt-dlp
+        run: |
+          mkdir -p "$RUNNER_TEMP/yt-dlp-outdated"
+          curl -fsSL -o "$RUNNER_TEMP/yt-dlp-outdated/yt-dlp" \
+            "https://github.com/yt-dlp/yt-dlp/releases/download/${PINNED_OUTDATED_YTDLP_VERSION}/yt-dlp_linux"
+          chmod +x "$RUNNER_TEMP/yt-dlp-outdated/yt-dlp"
+          "$RUNNER_TEMP/yt-dlp-outdated/yt-dlp" --version
+
+      - name: Assert analyze surfaces the upgrade prompt
+        env:
+          MAXFRAME_YTDLP_OUTDATED_SMOKE: '1'
+          YT_DLP_PATH: ${{ runner.temp }}/yt-dlp-outdated/yt-dlp
+          PINNED_YTDLP_VERSION: ${{ env.PINNED_OUTDATED_YTDLP_VERSION }}
+        run: npm run test:smoke:ytdlp-outdated

@@ -1,0 +1,186 @@
+name: Windows release evidence
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version to stamp on both Windows packages
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build Windows ${{ matrix.format }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - format: installer
+            command: compile:win
+            suffix: '-win-x64.exe'
+          - format: portable
+            command: compile:win:portable
+            suffix: '-portable-win-x64.exe'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.10'
+          cache: npm
+      - name: Install dependencies
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
+        run: npm ci
+      - name: Stage media binaries
+        run: npm run desktop:media -- --download
+      - name: Set release version
+        if: inputs.version != ''
+        env:
+          MAXFRAME_RELEASE_VERSION: ${{ inputs.version }}
+        run: npm version "$env:MAXFRAME_RELEASE_VERSION" --no-git-tag-version
+      - name: Build package
+        env:
+          MAXFRAME_BUILD_COMMAND: ${{ matrix.command }}
+        run: npm run "$env:MAXFRAME_BUILD_COMMAND"
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: maxframe-win-${{ matrix.format }}
+          path: dist/*${{ matrix.suffix }}
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  package-smoke:
+    name: Test Windows ${{ matrix.format }}
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [installer, portable]
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.10'
+          cache: npm
+      - name: Install test dependencies
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
+        run: npm --prefix tests/desktop ci
+      - name: Download the release artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: maxframe-win-${{ matrix.format }}
+          path: tested-package
+      - name: Verify bundled tools and prepare executable
+        id: package
+        env:
+          MAXFRAME_PACKAGE_FORMAT: ${{ matrix.format }}
+        run: node scripts/windows-package.mjs "$env:MAXFRAME_PACKAGE_FORMAT" tested-package
+      - name: Exercise the exact release executable
+        env:
+          MAXFRAME_DESKTOP_SUITE: ${{ matrix.format }}
+          MAXFRAME_DESKTOP_BINARY: ${{ steps.package.outputs.binary }}
+          MAXFRAME_DESKTOP_PACKAGE_SHA256: ${{ steps.package.outputs.sha256 }}
+          MAXFRAME_DESKTOP_PACKAGE_ARTIFACT: ${{ steps.package.outputs.artifact }}
+          MAXFRAME_DESKTOP_PACKAGE_BYTES: ${{ steps.package.outputs.bytes }}
+        run: npm run test:desktop
+      - name: Write package receipt
+        if: always()
+        env:
+          MAXFRAME_GATE: windows-${{ matrix.format }}
+          MAXFRAME_GATE_RESULT: ${{ job.status }}
+        run: |
+          $receipt = @('--gate', $env:MAXFRAME_GATE, '--output', 'reports/desktop/gate.json')
+          if ($env:MAXFRAME_GATE_RESULT -eq 'success') { $receipt += @('--status', 'pass') }
+          else { $receipt += @('--status', 'fail', '--reason', 'The actual Windows package failed installation, launch, media or UI verification') }
+          if (Test-Path -LiteralPath 'reports/desktop/cases.json') { $receipt += @('--input', 'reports/desktop/cases.json', '--evidence', 'reports/desktop/cases.json') }
+          node scripts/ci/desktop-evidence.mjs @receipt
+      - name: Upload package receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gate-release-windows-${{ matrix.format }}-attempt-${{ github.run_attempt }}
+          path: reports/desktop/gate.json
+          if-no-files-found: error
+          retention-days: 14
+
+  desktop-full:
+    name: Desktop E2E (Tauri full)
+    runs-on: windows-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.10'
+          cache: npm
+      - name: Exercise all desktop cases
+        uses: ./.github/actions/windows-desktop-tests
+        with:
+          suite: full
+      - name: Upload desktop video
+        id: video
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-full-video-attempt-${{ github.run_attempt }}
+          path: reports/desktop/recording/windows-desktop.mp4
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Write full test receipt
+        if: always()
+        env:
+          MAXFRAME_GATE_RESULT: ${{ job.status }}
+          VIDEO_URL: ${{ steps.video.outputs.artifact-url }}
+        run: |
+          $receipt = @('--gate', 'desktop-full', '--output', 'reports/desktop/gate.json')
+          if ($env:MAXFRAME_GATE_RESULT -eq 'success') { $receipt += @('--status', 'pass') }
+          else { $receipt += @('--status', 'fail', '--reason', 'The full desktop suite did not pass') }
+          if (Test-Path -LiteralPath 'reports/desktop/cases.json') { $receipt += @('--input', 'reports/desktop/cases.json', '--evidence', 'reports/desktop/cases.json') }
+          if ($env:VIDEO_URL) { $receipt += @('--video-url', $env:VIDEO_URL) }
+          node scripts/ci/desktop-evidence.mjs @receipt
+      - name: Upload full test receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gate-release-desktop-full-attempt-${{ github.run_attempt }}
+          path: reports/desktop/gate.json
+          if-no-files-found: error
+          retention-days: 14
+
+  release-readiness:
+    name: Windows release readiness
+    if: always()
+    needs: [package, package-smoke, desktop-full]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.10'
+      - name: Download available evidence
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: gate-release-*-attempt-${{ github.run_attempt }}
+          path: receipts
+      - name: Render report and require passing evidence
+        run: node scripts/ci/desktop-quality-report.mjs --stage release --receipts receipts --output reports/desktop/report
+      - name: Upload release report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-release-report-attempt-${{ github.run_attempt }}
+          path: reports/desktop/report
+          if-no-files-found: error
+          retention-days: 14

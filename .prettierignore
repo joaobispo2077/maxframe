@@ -7,3 +7,8 @@ coverage
 cypress/screenshots
 cypress/videos
 package-lock.json
+CHANGELOG.md
+reports/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/binaries/

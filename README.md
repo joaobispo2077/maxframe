@@ -4,50 +4,40 @@
 ![Release](https://github.com/joaobispo2077/maxframe/actions/workflows/release.yml/badge.svg)
 ![Maxframe Logo](.github/assets/maxframe-logo.png)
 
-Electron + React + TypeScript desktop app for transparent, high-quality video downloads.
+Windows desktop app for transparent, high-quality video downloads. Tauri and Rust manage native operations, with a React and TypeScript UI.
 
-## yt-dlp and ffmpeg: packaged app vs local development
+## Windows development
 
-Behavior differs on purpose: **production builds** ship binaries next to the app; **`npm start`** does not.
+Use Node.js 24.10 or newer, the Windows Rust MSVC toolchain, Visual Studio C++ Build Tools, and Microsoft Edge WebView2.
 
-### Packaged app (installer, portable, or `dist/win-unpacked/…`)
+```powershell
+npm ci
+npm start
+```
 
-[electron-builder.mjs](electron-builder.mjs) copies **`buildResources/yt-dlp/`** and **`buildResources/ffmpeg/`** into the app as **`resources/yt-dlp/`** and **`resources/ffmpeg/`** (see `extraResources` there). At runtime, [resolveYtdlpExecutable](src/infrastructure/youtube/resolveYtdlpExecutable.ts) and [resolveFfmpegExecutable](src/infrastructure/ffmpeg/resolveFfmpegExecutable.ts) prefer those folders when Electron exposes `process.resourcesPath`.
+Both `npm start` and `npm run dev` launch the Tauri window and stage yt-dlp and FFmpeg automatically. If Windows defaults to GNU Rust, install the MSVC toolchain with `rustup toolchain install stable-x86_64-pc-windows-msvc`. The launcher selects it for Maxframe only.
 
-**End users who install a build that was compiled with real binaries in those folders do not need a separate yt-dlp or ffmpeg install** — Maxframe resolves them from inside the package.
+`npm run compile:win` creates the Windows installer in `dist/`. `npm run compile:win:portable` creates the portable executable, which runs directly and keeps its settings in `MaxframeData` beside the executable.
 
-If a compile was run **without** placing `yt-dlp.exe` / `ffmpeg.exe` (or non-Windows equivalents) in those `buildResources` folders, the packaged app still falls back to **`PATH`** or **`YT_DLP_PATH`** / **`FFMPEG_PATH`** (see [buildResources/yt-dlp/README.txt](buildResources/yt-dlp/README.txt) and [buildResources/ffmpeg/README.txt](buildResources/ffmpeg/README.txt)).
+Install the desktop harness with `npm --prefix tests/desktop ci`. Run `npm run desktop:build:test` followed by `npm run test:desktop` to drive the Tauri window through the core desktop cases. Set `MAXFRAME_DESKTOP_SUITE=full` to include the additional Windows release cases. The native folder picker check needs an interactive Windows session.
 
-### Local development (`npm start`)
-
-Dev runs Electron from the repo **without** the packaged `resources/` layout from `electron-builder`. There is **no** bundled copy of yt-dlp/ffmpeg unless you point the app at one yourself.
-
-For real analyze/download on your machine you still need:
-
-- **yt-dlp** — on `PATH`, or **`YT_DLP_PATH`** set to the binary ([releases](https://github.com/yt-dlp/yt-dlp/releases)).
-- **ffmpeg** — on `PATH`, or **`FFMPEG_PATH`** set, especially for **video-only** downloads that merge audio ([ffmpeg.org](https://ffmpeg.org/download.html)).
-
-### Tests and CI
+`npm run start:electron` remains available for comparison during migration. The Electron dev app resolves yt-dlp and FFmpeg on `PATH` or through `YT_DLP_PATH` and `FFMPEG_PATH`.
 
 - **Tests / CI without yt-dlp** — Set **`MAXFRAME_FAKE_VIDEO_METADATA=1`** so analyze uses deterministic in-memory metadata (default for the `unit-tests` job in `.github/workflows/ci.yml`).
-- **Optional real-tool smoke** — Use the manual workflow [yt-dlp smoke](.github/workflows/yt-dlp-smoke.yml) (`workflow_dispatch`) when you want a maintainer-only check with network and upstream binaries (not part of default PR CI).
+- **Optional real-tool smoke** — Use the manual/weekly workflow [yt-dlp smoke](.github/workflows/yt-dlp-smoke.yml) (`workflow_dispatch`, Mondays 07:00 UTC) when you want a maintainer-only check with network and upstream binaries (not part of default PR CI). It prints current ffmpeg/yt-dlp versions **and** downloads pinned yt-dlp `2025.08.11` to assert the analyze upgrade prompt.
 
 ## CI Workflows
 
 GitHub Actions workflows include:
 
 - `CI` (`.github/workflows/ci.yml`)
-  - Runs on `push` for lower environments: `feature/**`, `dev`, `release`
-  - Runs on `pull_request` targeting `release`, `main`
-  - Jobs:
-    - `typecheck`
-    - `unit-tests` (coverage summary generated and posted as sticky PR comment)
-    - `e2e-tests` (Cypress component mode via `cypress-io/github-action@v7`; only for `dev -> release` and `release -> main` PRs)
-    - `mutation-tests` (Stryker **PR fast profile** on promotion PRs; `ignoreStatic` + InMemory gateway excluded; **incremental** + Actions cache on `reports/stryker-incremental.pr.json`. Strict local/weekly: `npm run test:mutation` or `stryker-full.yml`. [Incremental docs](https://stryker-mutator.io/docs/stryker-js/incremental/).)
+  - Validates PRs targeting `develop`, `release` and `main`. Desktop changes require the core Windows UI cases and Rust checks. Cypress covers the renderer and accessibility.
+  - Stryker remains required at 68 for applicable JavaScript and TypeScript changes. `CI readiness` checks the required results and their evidence. Download the desktop quality report from the run artifacts.
 - `Stryker full` (`.github/workflows/stryker-full.yml`) — weekly and manual **non-incremental** mutation run on `ubuntu-latest` (mitigates incremental drift after dependency-only changes).
+- `yt-dlp smoke (optional)` (`.github/workflows/yt-dlp-smoke.yml`) — weekly and manual; **not** on PRs. Current-tool version dump plus an integration smoke that pins yt-dlp `2025.08.11` and checks the outdated-extractor upgrade prompt against YouTube.
 - `Release` (`.github/workflows/release.yml`)
-  - **Windows (phase 1):** the pipeline is **gated** — `build-windows` (NSIS on `windows-latest`) → `smoke-windows` (silent install + launch) → `release` (semantic-release on `ubuntu-latest`). A push to `release` (or `workflow_dispatch`) will **not** publish a GitHub release if the Windows build or smoke job fails. macOS and Linux packaged builds are not part of this workflow yet.
-  - The **Windows** `*-win-x64.exe` from the build is downloaded on the `release` job and attached to the same GitHub Release as the changelog; see [docs/releasing-windows.md](docs/releasing-windows.md) for artifacts, NSIS flags, and **unsigned** binary notes.
+  - Publishing requires CI readiness, the full Windows desktop suite, and smoke tests of the exact installer and portable artifacts that will ship.
+  - The release attaches the Windows installer and portable executable. One low-resolution video from the desktop run is retained as a GitHub Actions artifact for seven days.
   - Uses [semantic-release](https://github.com/semantic-release/semantic-release) on the **`release`** branch with `release.config.mjs` (changelog, GitHub release, no npm publish, git-committed version bump).
   - Requires a repository secret **`GH_TOKEN`**: a fine-grained or classic PAT with permission to push to `release`, create releases, and bypass branch protection if your rules block bot pushes (semantic-release commits `CHANGELOG.md`, `package.json`, and `package-lock.json`). The `release` job sets both `GH_TOKEN` and `GITHUB_TOKEN` to this value for GitHub API access.
 

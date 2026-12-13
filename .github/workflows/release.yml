@@ -12,6 +12,9 @@ concurrency:
 
 permissions:
   contents: write
+  checks: read
+  actions: read
+  pull-requests: read
 
 env:
   NODE_VERSION: '24.10'
@@ -24,7 +27,7 @@ jobs:
   #
   # semantic-release is deterministic: given the same commits since the last
   # tag it always computes the same next version.  Running --dry-run here lets
-  # us know the version before the Windows builds start, so electron-builder
+  # us know the version before the Windows builds start, so the Tauri bundler
   # stamps the correct version into every artifact filename.
   #
   # If no releasable commits are found (e.g. only chore/docs), next-version is
@@ -44,6 +47,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: true
 
@@ -54,7 +58,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci --force
+        run: npm ci
 
       - name: Dry-run semantic-release to extract next version
         id: version
@@ -69,233 +73,32 @@ jobs:
             echo "Next release version: $NEXT"
           fi
 
-  # ─────────────────────────────────────────────────────────────────────────
-  # Phase 1: Build artifacts (parallel).
-  # Each job bumps package.json locally (no commit/tag) so electron-builder
-  # reads the correct version and stamps it into the artifact filename.
-  # ─────────────────────────────────────────────────────────────────────────
-  build-windows-installer:
-    name: Build Windows (installer)
+  windows-evidence:
+    name: Build and verify Windows release packages
     needs: [determine-version]
     if: needs.determine-version.outputs.next-version != ''
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
+    uses: ./.github/workflows/windows-release-evidence.yml
+    with:
+      version: ${{ needs.determine-version.outputs.next-version }}
 
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-
-      - name: Cache Electron (Windows)
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~\AppData\Local\electron\Cache
-            ~\AppData\Local\electron-builder\Cache
-          key: ${{ runner.os }}-electron-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-electron-
-
-      - name: Install dependencies
-        run: npm ci --force
-
-      - name: Download yt-dlp and ffmpeg binaries
-        shell: powershell
-        run: |
-          # yt-dlp 2026.03.17 (pinned — update when upgrading yt-dlp)
-          Invoke-WebRequest `
-            -Uri 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp.exe' `
-            -OutFile 'buildResources\yt-dlp\yt-dlp.exe'
-
-          # ffmpeg static GPL build from yt-dlp/FFmpeg-Builds (build 2026-04-11, rolling latest tag)
-          $zip = Join-Path $env:TEMP 'ffmpeg.zip'
-          Invoke-WebRequest `
-            -Uri 'https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip' `
-            -OutFile $zip
-          Expand-Archive -Path $zip -DestinationPath (Join-Path $env:TEMP 'ffmpeg-extract') -Force
-          $exe = Get-ChildItem -Recurse (Join-Path $env:TEMP 'ffmpeg-extract') -Filter 'ffmpeg.exe' |
-                 Select-Object -First 1
-          Copy-Item $exe.FullName 'buildResources\ffmpeg\ffmpeg.exe'
-
-      - name: Bump version to match release (${{ needs.determine-version.outputs.next-version }})
-        run: npm version ${{ needs.determine-version.outputs.next-version }} --no-git-tag-version
-
-      - name: Windows installer
-        env:
-          # No code-signing cert: do not search for one. Full PE / asar-integrity still runs (CI=true; see electron-builder.mjs).
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          # electron-builder checks GH_TOKEN / GITHUB_TOKEN when preparing publish metadata.
-          # Use built-in github.token here because this job only needs repo-scoped runtime auth.
-          GH_TOKEN: ${{ github.token }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: npm run compile:win
-
-      - name: Upload Windows installer
-        uses: actions/upload-artifact@v7
-        with:
-          name: maxframe-win-installer
-          path: dist/*-win-x64.exe
-          if-no-files-found: error
-          retention-days: 7
-
-  build-windows-portable:
-    name: Build Windows (portable)
-    needs: [determine-version]
-    if: needs.determine-version.outputs.next-version != ''
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-
-      - name: Cache Electron (Windows)
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~\AppData\Local\electron\Cache
-            ~\AppData\Local\electron-builder\Cache
-          key: ${{ runner.os }}-electron-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-electron-
-
-      - name: Install dependencies
-        run: npm ci --force
-
-      - name: Download yt-dlp and ffmpeg binaries
-        shell: powershell
-        run: |
-          # yt-dlp 2026.03.17 (pinned — update when upgrading yt-dlp)
-          Invoke-WebRequest `
-            -Uri 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.03.17/yt-dlp.exe' `
-            -OutFile 'buildResources\yt-dlp\yt-dlp.exe'
-
-          # ffmpeg static GPL build from yt-dlp/FFmpeg-Builds (build 2026-04-11, rolling latest tag)
-          $zip = Join-Path $env:TEMP 'ffmpeg.zip'
-          Invoke-WebRequest `
-            -Uri 'https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip' `
-            -OutFile $zip
-          Expand-Archive -Path $zip -DestinationPath (Join-Path $env:TEMP 'ffmpeg-extract') -Force
-          $exe = Get-ChildItem -Recurse (Join-Path $env:TEMP 'ffmpeg-extract') -Filter 'ffmpeg.exe' |
-                 Select-Object -First 1
-          Copy-Item $exe.FullName 'buildResources\ffmpeg\ffmpeg.exe'
-
-      - name: Bump version to match release (${{ needs.determine-version.outputs.next-version }})
-        run: npm version ${{ needs.determine-version.outputs.next-version }} --no-git-tag-version
-
-      - name: Windows portable
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          GH_TOKEN: ${{ github.token }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: npm run compile:win:portable
-
-      - name: Upload Windows portable
-        uses: actions/upload-artifact@v7
-        with:
-          name: maxframe-win-portable
-          path: dist/*-portable-win-x64.exe
-          if-no-files-found: error
-          retention-days: 7
-
-  # ─────────────────────────────────────────────────────────────────────────
-  # Phase 2: Smoke tests (parallel, after respective builds).
-  # ─────────────────────────────────────────────────────────────────────────
-  smoke-windows:
-    name: Smoke (Windows installer)
-    needs: [determine-version, build-windows-installer]
-    if: needs.determine-version.outputs.next-version != ''
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Download installer
-        uses: actions/download-artifact@v8
-        with:
-          name: maxframe-win-installer
-          path: win-smoke
-
-      - name: Run smoke
-        env:
-          SMOKE_INSTALLER_DIR: win-smoke
-          MAXFRAME_CI_SMOKE: '1'
-        shell: powershell
-        run: |
-          & "$env:GITHUB_WORKSPACE\scripts\windows-smoke-test.ps1"
-
-      - name: Upload smoke diagnostics on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-smoke-diagnostics-${{ github.run_id }}
-          path: ${{ runner.temp }}/smoke-diagnostics/**
-          if-no-files-found: warn
-          retention-days: 7
-
-  smoke-windows-portable:
-    name: Smoke (Windows portable)
-    needs: [determine-version, build-windows-portable]
-    if: needs.determine-version.outputs.next-version != ''
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Download portable
-        uses: actions/download-artifact@v8
-        with:
-          name: maxframe-win-portable
-          path: win-smoke-portable
-
-      - name: Run smoke
-        env:
-          SMOKE_INSTALLER_DIR: win-smoke-portable
-          MAXFRAME_CI_SMOKE: '1'
-        shell: powershell
-        run: |
-          & "$env:GITHUB_WORKSPACE\scripts\windows-portable-smoke-test.ps1"
-
-      - name: Upload smoke diagnostics on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-portable-smoke-diagnostics-${{ github.run_id }}
-          path: ${{ runner.temp }}/smoke-diagnostics/**
-          if-no-files-found: warn
-          retention-days: 7
-
-  # ─────────────────────────────────────────────────────────────────────────
-  # Phase 3: Full semantic-release.
-  # Both smokes must pass.  semantic-release re-analyses commits (same result
-  # as dry-run), creates the git tag, updates CHANGELOG.md, and uploads the
-  # now-correctly-named artifacts to the GitHub Release.
-  # ─────────────────────────────────────────────────────────────────────────
   release:
     name: Semantic release
-    needs: [determine-version, smoke-windows, smoke-windows-portable]
+    needs: [determine-version, windows-evidence]
     if: needs.determine-version.outputs.next-version != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       # Keep explicit secret token for semantic-release (can be PAT-backed, independent from github.token runtime scope).
       GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
       GH_TOKEN: ${{ secrets.GH_TOKEN }}
     steps:
+      # Detached HEAD at github.sha. semantic-release tags HEAD and pushes
+      # HEAD:release, and it leaves a detached checkout in place. Full history
+      # and tags are required for the release branch analysis.
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: true
 
@@ -323,7 +126,22 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci --force
+        run: npm ci
+
+      # Fail closed unless the merged PR head has a successful pull_request
+      # CI readiness check and release still points at github.sha.
+      # A fast-forward uses github.sha itself as that head.
+      # workflow_dispatch hits this step too. There is no skip input.
+      # The empty value overrides any outer env. Only the exact value 1 would
+      # skip the tip read, and the script rejects that on this workflow.
+      - name: Require pull_request CI readiness for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.sha }}
+          TARGET_REF: ${{ github.ref }}
+          CI_READINESS_SKIP_RELEASE_TIP_CHECK: ''
+          CI_READINESS_REPORT_FIXTURE: ''
+        run: node scripts/ci/require-release-ci-readiness.mjs
 
       - name: Release
         run: npm run release

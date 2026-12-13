@@ -1,6 +1,9 @@
+import { MUTATION_BREAK } from './scripts/ci/quality-floors.mjs';
+
 /**
  * Shared Stryker options for strict and PR fast profiles.
  * Profile-specific keys (`mutate`, `ignoreStatic`, `incrementalFile`) live in overlay configs.
+ * The break floor lives only in scripts/ci/quality-floors.mjs.
  *
  * @type {import('@stryker-mutator/api/core').PartialStrykerOptions}
  */
@@ -14,12 +17,19 @@ export const strykerBaseConfig = {
   },
   reporters: ['html', 'json', 'clear-text', 'progress'],
   tempDirName: '.stryker-tmp',
+  ignorePatterns: [
+    'coverage/**',
+    'dist/**',
+    'reports/**',
+    'src-tauri/binaries/**',
+    'src-tauri/target/**',
+    'tests/desktop/**',
+  ],
   coverageAnalysis: 'perTest',
   thresholds: {
     high: 80,
     low: 60,
-    /** Floor from 2026-04 baseline (~43% total); raise as tests kill mutants in renderer + ytdlp surfaces. */
-    break: 42,
+    break: MUTATION_BREAK,
   },
   allowEmpty: false,
 };

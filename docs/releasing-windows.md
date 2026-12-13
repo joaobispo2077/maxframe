@@ -1,74 +1,20 @@
-# Gated Windows releases (phase 1)
+# Windows releases
 
-**Phase 1** ships **NSIS for Windows x64** only. Portable zip and other platforms (macOS, Linux) are planned later. This matches [specs/active/release-distribution/plan.md](../specs/active/release-distribution/plan.md).
+Maxframe ships two Windows x64 packages built with Rust and Tauri. The installer uses NSIS. The portable executable runs directly and creates a writable `MaxframeData` directory next to itself for settings, logs, and its extracted media tools.
 
-## Installer shape (`npm run compile:win`)
+| Build command                  | File in `dist/`                           |
+| ------------------------------ | ----------------------------------------- |
+| `npm run compile:win`          | `Maxframe-<version>-win-x64.exe`          |
+| `npm run compile:win:portable` | `Maxframe-<version>-portable-win-x64.exe` |
 
-[electron-builder.mjs](../electron-builder.mjs) sets `productName: 'Maxframe'` and:
+On a Windows development machine, run `npm ci` and `npm run desktop:media -- --download` before building either package. Both contain yt-dlp and FFmpeg. Both use Microsoft Edge WebView2, and the installer can bootstrap the runtime when needed.
 
-```text
-artifactName: ${productName}-${version}-${os}-${arch}.${ext}
-```
+The Tauri packages are unsigned and updates are currently manual. Download a newer installer or portable executable from [GitHub Releases](https://github.com/joaobispo2077/maxframe/releases). For the portable build, keep the executable in the same folder to retain `MaxframeData`.
 
-So a Windows x64 build produces, under `dist/`:
+## Release validation
 
-| File                                                          | Purpose                                                                |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `Maxframe-*-win-x64.exe` (resolved by `package.json` version) | NSIS installer (attached to the GitHub Release)                        |
-| `*.blockmap` alongside the installer                          | Blockmap for `electron-updater`                                        |
-| `latest.yml`                                                  | Update metadata (when `generateUpdatesFilesForAllChannels` is enabled) |
+The release workflow determines the next semantic-release version before building either package. The Windows reusable workflow builds the two packages on separate runners, smoke-tests the exact artifacts, and runs the full desktop suite. The installer smoke uses a silent install on a fresh runner. The portable smoke verifies startup, bundled tools, media output, and persistence next to the executable.
 
-**Workflows and CI** glob the installer with `*-win-x64.exe` (name is version-agnostic in scripts).
+Publication waits for the Windows release report and successful pull request CI readiness for the release revision. The workflow publishes the same package files that passed smoke tests. It uploads a 720p-or-smaller desktop recording with seven-day retention and retains the report separately.
 
-## CI vs local (`signAndEditExecutable` and `CI`)
-
-- **GitHub Actions** sets `CI=true` on the Windows build job, so [electron-builder.mjs](../electron-builder.mjs) uses **full** Windows executable handling (rcedit, asar-integrity / winCodeSign as needed). That is what we ship: the release pipeline is **not** using the “skip PE edit” shortcut.
-- **Local** runs do **not** set `CI`, so the same config defaults to **skipping** that step so `npm run compile:win` works on machines that cannot create the symlinks the winCodeSign 7z extract needs. To match CI on your PC, turn on **Windows Developer Mode** (or otherwise allow symlink creation) and run with `MAXFRAME_WIN_FULL_PE=1` for the `electron-builder` step (e.g. `$env:MAXFRAME_WIN_FULL_PE='1'; npm run compile:win` in PowerShell).
-- `CSC_IDENTITY_AUTO_DISCOVERY=false` in `compile:win` and in the workflow only means **we are not using a code-signing certificate**; it does not replace the `CI` / `signAndEditExecutable` behavior above.
-
-## End users (installer and Windows prompts)
-
-Releases are **unsigned** in phase 1. Users should expect to **allow** the app to run and install in the usual Windows way:
-
-- **SmartScreen** (“Windows protected your PC”): user chooses _More info_ → _Run anyway_ (or similar), or you later ship a **signed** installer.
-- **UAC** / folder choice: the NSIS wizard (or silent `/D=…`) may require an account that can write to the chosen install path; per-user installs under `%LOCALAPPDATA%` need fewer admin prompts than per-machine `Program Files`.
-
-## Local build and run
-
-1. **Build:** from the repo root, `npm run compile:win` (uses `cross-env` to set `CSC_IDENTITY_AUTO_DISCOVERY=false` for the `electron-builder` step).
-2. **Run the app without installing:** `dist\win-unpacked\Maxframe.exe`
-3. **Test the NSIS flow:** run `dist\Maxframe-*-win-x64.exe` (e.g. double-click in Explorer) and go through the prompts above.
-
-## Bundled yt-dlp and ffmpeg
-
-Windows release builds use the same **`extraResources`** layout as in [electron-builder.mjs](../electron-builder.mjs): binaries from **`buildResources/yt-dlp/`** and **`buildResources/ffmpeg/`** are copied into **`resources/`** inside the packaged app. **Release maintainers** should place `yt-dlp.exe` and `ffmpeg.exe` in those folders **before** `npm run compile:win` so end users get a self-contained installer (see [buildResources/yt-dlp/README.txt](../buildResources/yt-dlp/README.txt) and [buildResources/ffmpeg/README.txt](../buildResources/ffmpeg/README.txt)).
-
-**End users** of such a build normally do **not** install yt-dlp or ffmpeg separately. That is different from **local `npm start` development**, where developers still need tools on `PATH` or `YT_DLP_PATH` / `FFMPEG_PATH` — see the root [README.md](../README.md) section _yt-dlp and ffmpeg: packaged app vs local development_.
-
-## NSIS silent install (smoke and automation)
-
-- **Fully silent:** `/S`
-- **Target directory (must be last on the command line in NSIS):** `/D=C:\path`  
-  Documented in [scripts/windows-smoke-test.ps1](../scripts/windows-smoke-test.ps1).
-
-## End-to-end pipeline (GitHub Actions)
-
-1. **build-windows** on `windows-latest` — `npm run compile:win`, upload `dist/*-win-x64.exe` as a workflow artifact.
-2. **smoke-windows** — download the artifact, run the NSIS silent install to `%RUNNER_TEMP%`, start `Maxframe.exe`, then exit 0.
-3. **release** on `ubuntu-latest` — download the same artifact to `release-assets/`, run `npm run release` (semantic-release).  
-   [release.config.mjs](../release.config.mjs) lists `release-assets/*-win-x64.exe` for `@semantic-release/github` when that folder contains the installer, so the Windows asset is only attached when the file is present (e.g. on CI after the download step).
-
-`semantic-release` is configured for the **`release`** branch only. See [release.config.mjs](../release.config.mjs) and the **Release** section in the root [README.md](../README.md) for **`GH_TOKEN`**.
-
-## On-demand installer smoke (manual)
-
-- Use `.github/workflows/installer-smoke.yml` when you want to validate installer generation and smoke behavior from any branch.
-- This workflow is **manual-only** (`workflow_dispatch`) and does not publish releases.
-- It follows the same artifact handoff pattern as release: build installer artifact first, then run smoke against the downloaded artifact.
-- The smoke script resolves `Maxframe.exe` recursively under the install prefix to avoid brittle assumptions about NSIS install layout.
-- Smoke runs with `MAXFRAME_CI_SMOKE=1` to avoid non-essential startup noise (for example updater network checks) while preserving installer/startup validation.
-- On smoke failure, workflows upload diagnostics from `${{ runner.temp }}/smoke-diagnostics` so failures can be triaged without rerun-only debugging.
-
-## Version alignment
-
-The build uses the `version` field in `package.json` at compile time, while `semantic-release` may bump the version on publish. In practice, merge meaningful releasable commits to `release` in the usual way so the tagged release and the built installer stay aligned. If you need a stricter “next version in the binary before the tag” flow, that is a follow-up (e.g. a dry-run version job).
+Run [Windows package smoke](../.github/workflows/installer-smoke.yml) manually for the same build and verification workflow without publishing. See [Maxframe quality gates](maxframe-quality-gates.md) for the case and report policy.
