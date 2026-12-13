@@ -1,7 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import { copyFile, mkdir, readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { selectWindowsRust, windowsTarget as target } from './windows-rust.mjs';
+import {
+  selectWindowsRust,
+  tauriCli,
+  windowsTarget as target,
+} from './windows-rust.mjs';
 
 const mode = process.argv[2];
 if (!['installer', 'portable', 'test'].includes(mode)) {
@@ -27,12 +31,7 @@ const options = {
   portable: ['--no-bundle', '--features', 'portable'],
   test: ['--debug', '--no-bundle', '--features', 'desktop-test-fixtures'],
 };
-run('node_modules/@tauri-apps/cli/tauri.js', [
-  'build',
-  '--target',
-  target,
-  ...options[mode],
-]);
+run(tauriCli, ['build', '--target', target, ...options[mode]]);
 
 if (mode !== 'test') {
   const { version } = JSON.parse(await readFile('package.json', 'utf8'));

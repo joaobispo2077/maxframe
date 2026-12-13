@@ -526,10 +526,7 @@ fn format_selector(request: &DownloadRequest) -> String {
     if request.has_audio {
         return request.format_id.clone();
     }
-    format!(
-        "{0}+ba[acodec^=mp4a]/{0}+ba/best",
-        request.format_id
-    )
+    format!("{0}+ba[acodec^=mp4a]/{0}+ba/best", request.format_id)
 }
 
 #[cfg(test)]

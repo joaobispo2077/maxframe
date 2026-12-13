@@ -1,6 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const tauriCli = fileURLToPath(
+  import.meta.resolve('@tauri-apps/cli/tauri.js'),
+);
 
 export const windowsTarget = 'x86_64-pc-windows-msvc';
 

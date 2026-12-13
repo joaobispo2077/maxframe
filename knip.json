@@ -8,7 +8,7 @@
     "cypress/videos/**"
   ],
   "ignoreDependencies": ["@stryker-mutator/api"],
-  "ignoreBinaries": ["^tar\\.exe$"],
+  "ignoreBinaries": ["^tar\\.exe$", "^rustc$", "^rustup$"],
   "semantic-release": false,
   "ignoreUnresolved": ["vite"],
   "workspaces": {

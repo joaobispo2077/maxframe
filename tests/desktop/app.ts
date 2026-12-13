@@ -110,10 +110,17 @@ export async function downloadAndVerify(
 export async function verifyMedia(path: string) {
   const content = await readFile(path);
   expect(content.byteLength).toBeGreaterThan(1000);
-  await run(ffmpeg, ['-v', 'error', '-i', path, '-f', 'null', '-'], {
-    windowsHide: true,
-    timeout: 20_000,
-  });
+  const streams = path.endsWith('.mp3')
+    ? ['-map', '0:a:0']
+    : ['-map', '0:v:0', '-map', '0:a:0'];
+  await run(
+    ffmpeg,
+    ['-v', 'error', '-xerror', '-i', path, ...streams, '-f', 'null', '-'],
+    {
+      windowsHide: true,
+      timeout: 20_000,
+    },
+  );
 }
 
 export async function cancelAndRecover() {
