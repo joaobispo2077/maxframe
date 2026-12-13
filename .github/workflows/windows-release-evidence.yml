@@ -63,7 +63,8 @@ jobs:
       fail-fast: false
       matrix:
         format: [installer, portable]
-    runs-on: windows-latest
+    # WebView2 automation workaround: actions/runner-images#14738
+    runs-on: windows-2022
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
@@ -115,7 +116,8 @@ jobs:
 
   desktop-full:
     name: Desktop E2E (Tauri full)
-    runs-on: windows-latest
+    # WebView2 automation workaround: actions/runner-images#14738
+    runs-on: windows-2022
     timeout-minutes: 65
     steps:
       - uses: actions/checkout@v6
