@@ -1,6 +1,6 @@
 # Windows desktop UI test plan
 
-WebdriverIO drives the actual Maxframe Tauri window through Tauri WebDriver and Microsoft Edge WebDriver. Cypress exercises React components and runs axe against the built renderer. The Windows suite launches yt-dlp and FFmpeg through Rust against a local media server. The installer and portable checks use the release executables in separate Windows jobs.
+WebdriverIO drives the actual Maxframe Tauri window by attaching Microsoft Edge WebDriver to its WebView2 instance. Cypress exercises React components and runs axe against the built renderer. The Windows suite launches yt-dlp and FFmpeg through Rust against a local media server. The installer and portable checks use the release executables in separate Windows jobs.
 
 | ID     | Required outcome                                                                                                                                            | Stage           |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |

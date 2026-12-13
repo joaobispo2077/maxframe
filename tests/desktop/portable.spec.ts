@@ -9,6 +9,8 @@ import { createMediaFixture } from './fixtures.mjs';
 
 const run = promisify(execFile);
 
+import { launchApp } from './webview.mjs';
+
 describe('Release portable executable', () => {
   it('WIN-05 launches directly and persists settings next to the executable', async () => {
     const binary = process.env.MAXFRAME_DESKTOP_BINARY;
@@ -17,6 +19,7 @@ describe('Release portable executable', () => {
     await expect($('#unified-queue-urls')).toBeDisplayed({ wait: 20_000 });
     await $('button=Settings').click();
     await $('#default-output-format').selectByAttribute('value', 'mp3');
+    await launchApp();
     await browser.reloadSession();
     await expect($('#output-format')).toHaveValue('mp3', { wait: 20_000 });
     const data = join(dirname(binary), 'MaxframeData');

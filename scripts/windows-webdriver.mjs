@@ -16,7 +16,6 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const driver = resolve('src-tauri/target/webdriver/bin/msedgedriver.exe');
-const tauriDriverRoot = resolve('src-tauri/target/webdriver');
 if (process.platform !== 'win32')
   throw new Error('The Maxframe desktop suite currently runs on Windows');
 
@@ -99,27 +98,3 @@ if (build(await driverVersion(driver)) !== build(version)) {
   }
 }
 console.log(`Microsoft Edge WebDriver ${version}`);
-
-if (
-  !(await access(join(tauriDriverRoot, 'bin', 'tauri-driver.exe')).then(
-    () => true,
-    () => false,
-  ))
-) {
-  await run(
-    'cargo.exe',
-    [
-      'install',
-      'tauri-driver',
-      '--version',
-      '2.2.0',
-      '--locked',
-      '--root',
-      tauriDriverRoot,
-    ],
-    {
-      timeout: 300_000,
-      windowsHide: true,
-    },
-  );
-}

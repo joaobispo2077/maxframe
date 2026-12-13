@@ -22,6 +22,8 @@ import {
 } from './app.js';
 import { respondToDialog } from './windows-dialog.js';
 
+import { launchApp } from './webview.mjs';
+
 describe('Additional Windows release cases', () => {
   beforeEach(async () => resetApp());
 
@@ -103,6 +105,7 @@ describe('Additional Windows release cases', () => {
         throw error;
       }
     });
+    await launchApp();
     await browser.reloadSession();
     await input().waitForDisplayed({ timeout: 30_000 });
     await expect($('#output-format')).toHaveValue('mp3');

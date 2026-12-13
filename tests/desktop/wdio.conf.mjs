@@ -1,3 +1,9 @@
+import {
+  launchApp,
+  stopApp,
+  debuggerAddress,
+  debugPort as nativePort,
+} from './webview.mjs';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createConnection, createServer } from 'node:net';
@@ -34,9 +40,7 @@ const results = join(artifacts, 'cases.json');
 const driverDirectory = resolve(projectRoot, 'src-tauri/target/webdriver/bin');
 const hostname = '127.0.0.1';
 const port = Number(process.env.MAXFRAME_WEBDRIVER_PORT ?? 4444);
-const nativePort = Number(
-  process.env.MAXFRAME_NATIVE_DRIVER_PORT ?? port + 100,
-);
+
 if (
   port === nativePort ||
   [port, nativePort].some(
@@ -74,15 +78,8 @@ function isListening(number) {
 async function startDriver() {
   await Promise.all([ensureAvailable(port), ensureAvailable(nativePort)]);
   driver = spawn(
-    join(driverDirectory, 'tauri-driver.exe'),
-    [
-      '--port',
-      String(port),
-      '--native-port',
-      String(nativePort),
-      '--native-driver',
-      join(driverDirectory, 'msedgedriver.exe'),
-    ],
+    join(driverDirectory, 'msedgedriver.exe'),
+    ['--port=' + port],
     { stdio: 'inherit', windowsHide: true },
   );
   let failure;
@@ -92,17 +89,12 @@ async function startDriver() {
   for (let attempt = 0; attempt < 75; attempt += 1) {
     if (failure) throw failure;
     if (driver.exitCode !== null) {
-      throw new Error(`tauri-driver exited with code ${driver.exitCode}`);
+      throw new Error(`msedgedriver exited with code ${driver.exitCode}`);
     }
-    if (
-      (await Promise.all([isListening(port), isListening(nativePort)])).every(
-        Boolean,
-      )
-    )
-      return;
+    if (await isListening(port)) return;
     await delay(200);
   }
-  throw new Error('tauri-driver never opened its local WebDriver port');
+  throw new Error('msedgedriver never opened its local WebDriver port');
 }
 
 async function cleanup() {
@@ -123,8 +115,9 @@ export const config = {
   path: '/',
   capabilities: [
     {
-      browserName: 'wry',
-      'tauri:options': { application: resolve(projectRoot, binary) },
+      browserName: 'webview2',
+      'ms:edgeChromium': true,
+      'ms:edgeOptions': { debuggerAddress },
     },
   ],
   framework: 'mocha',
@@ -133,7 +126,9 @@ export const config = {
   waitforTimeout: 15_000,
   connectionRetryCount: 0,
   mochaOpts: { timeout: stage === 'live' ? 180_000 : 60_000 },
-  async onPrepare(_config, capabilities) {
+  beforeSession: launchApp,
+  afterSession: stopApp,
+  async onPrepare() {
     await mkdir(artifacts, { recursive: true });
     const summary = process.env.MAXFRAME_DESKTOP_PACKAGE_SHA256
       ? {
@@ -146,7 +141,6 @@ export const config = {
     try {
       if (runsFixture) {
         fixture = await createMediaFixture();
-        process.env.MAXFRAME_TEST_APP = resolve(projectRoot, binary);
         process.env.MAXFRAME_TEST_MEDIA_ORIGIN = fixture.origin;
         process.env.MAXFRAME_TEST_PROFILE = fixture.profile;
         process.env.MAXFRAME_TEST_OUTPUT = fixture.output;
@@ -158,19 +152,17 @@ export const config = {
           stopRecording = await recordDesktop(join(artifacts, 'recording'));
         }
       }
-      const appOptions = capabilities[0]['tauri:options'];
+      process.env.MAXFRAME_TEST_APP = resolve(projectRoot, binary);
       const profile =
         fixture?.profile ??
         (stage === 'live'
           ? artifacts
           : stage === 'portable'
-            ? join(dirname(appOptions.application), 'MaxframeData')
+            ? join(dirname(process.env.MAXFRAME_TEST_APP), 'MaxframeData')
             : undefined);
       if (profile) {
         // EdgeDriver otherwise supplies a temporary user-data folder on every launch.
-        appOptions.webviewOptions = {
-          userDataFolder: join(profile, 'webview'),
-        };
+        process.env.MAXFRAME_WEBVIEW_PROFILE = join(profile, 'webview');
       }
       await startDriver();
     } catch (error) {
