@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -14,7 +14,8 @@ export const ffmpeg = fileURLToPath(
 );
 
 export async function createMediaFixture(encoder = ffmpeg) {
-  const temporaryDirectory = resolve(tmpdir());
+  // The Windows folder picker expands short paths such as RUNNER~1.
+  const temporaryDirectory = await realpath(tmpdir());
   const root = resolve(
     await mkdtemp(join(temporaryDirectory, 'maxframe-e2e-')),
   );
