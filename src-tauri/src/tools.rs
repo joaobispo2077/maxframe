@@ -11,6 +11,7 @@ pub(crate) const VERSION_TIMEOUT: Duration = Duration::from_secs(8);
 
 #[derive(Clone)]
 pub(crate) struct MediaTools {
+    pub cookies: Option<PathBuf>,
     pub ytdlp: Tool,
     pub ffmpeg: Tool,
 }
@@ -25,6 +26,7 @@ impl MediaTools {
     pub fn resolve(resource_dir: &Path) -> Result<Self, String> {
         let bundled = bundled_dir(resource_dir)?;
         Ok(Self {
+            cookies: None,
             ytdlp: resolve_tool("yt-dlp", "YT_DLP_PATH", &bundled),
             ffmpeg: resolve_tool("ffmpeg", "FFMPEG_PATH", &bundled),
         })

@@ -33,10 +33,10 @@ impl From<String> for MediaError {
 
 impl MediaError {
     fn tool(detail: String, fallback: &str) -> Self {
-        let message = if detail
-            .to_ascii_lowercase()
-            .contains("not available on this app")
-        {
+        let lower = detail.to_ascii_lowercase();
+        let message = if lower.contains("sign in to confirm") && lower.contains("not a bot") {
+            "YouTube requested sign-in verification. In Settings, choose a current YouTube cookies file, then retry."
+        } else if lower.contains("not available on this app") {
             OUTDATED_MESSAGE
         } else {
             fallback
@@ -213,7 +213,7 @@ pub(crate) fn analyze(
             "yt-dlp was not found. Check the bundled yt-dlp or set YT_DLP_PATH.",
         ));
     }
-    let mut arguments = ytdlp_base_args();
+    let mut arguments = ytdlp_base_args(url, tools);
     arguments.extend(options(&["-J", "--skip-download", "--", url.as_str()]));
     let captured = process::run(
         tools.ytdlp.executable.as_os_str(),
@@ -426,7 +426,7 @@ pub(crate) fn download(
         "{}.%(ext)s",
         directory.join(stem).to_string_lossy().replace('%', "%%")
     );
-    let mut args = ytdlp_base_args();
+    let mut args = ytdlp_base_args(url, tools);
     args.extend(options(&[
         "--newline",
         "--progress",
@@ -497,7 +497,33 @@ pub(crate) fn download(
     })
 }
 
-fn ytdlp_base_args() -> Vec<OsString> {
+pub(crate) fn valid_cookies(path: &Path) -> bool {
+    use std::io::{BufRead, BufReader, Read};
+    if !path.is_absolute() || !path.is_file() {
+        return false;
+    }
+    let Ok(file) = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+    else {
+        return false;
+    };
+    let mut header = String::new();
+    BufReader::new(file.take(256))
+        .read_line(&mut header)
+        .is_ok()
+        && matches!(
+            header.trim(),
+            "# Netscape HTTP Cookie File" | "# HTTP Cookie File"
+        )
+}
+
+fn ytdlp_base_args(url: &Url, tools: &MediaTools) -> Vec<OsString> {
+    media_args(url, tools.cookies.clone().map(PathBuf::into_os_string))
+}
+
+fn media_args(url: &Url, cookies: Option<OsString>) -> Vec<OsString> {
     let mut args = options(&[
         "--ignore-config",
         "--no-warnings",
@@ -511,6 +537,20 @@ fn ytdlp_base_args() -> Vec<OsString> {
     ]);
     if cfg!(feature = "portable") {
         args.push("--no-cache-dir".into());
+    }
+    if url.scheme() == "https"
+        && matches!(
+            url.host_str(),
+            Some("www.youtube.com" | "youtube.com" | "m.youtube.com" | "youtu.be")
+        )
+    {
+        if let Some(file) = cookies.filter(|value| !value.is_empty()) {
+            let path = Path::new(&file);
+            if valid_cookies(path) {
+                args.push("--cookies".into());
+                args.push(file);
+            }
+        }
     }
     args
 }
@@ -532,6 +572,55 @@ fn format_selector(request: &DownloadRequest) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cookies_require_explicit_local_file_and_youtube_https() {
+        let url = Url::parse("https://www.youtube.com/watch?v=FOqxuzEr4R4").unwrap();
+        let anonymous = media_args(&url, None);
+        assert!(!anonymous.iter().any(|arg| arg == "--cookies"));
+        let directory = std::env::current_dir().unwrap();
+        for invalid in [
+            OsString::new(),
+            "relative.txt".into(),
+            directory
+                .join("missing-maxframe-test-cookies.txt")
+                .into_os_string(),
+            directory.into_os_string(),
+        ] {
+            assert_eq!(media_args(&url, Some(invalid)), anonymous);
+        }
+        let path =
+            std::env::temp_dir().join(format!("maxframe-cookies-{}.txt", std::process::id()));
+        let mut fixture_file = std::fs::File::create_new(&path).unwrap();
+        use std::io::Write;
+        writeln!(fixture_file, "invalid").unwrap();
+        assert!(!valid_cookies(&path));
+        fixture_file.set_len(0).unwrap();
+        use std::io::Seek;
+        fixture_file.rewind().unwrap();
+        writeln!(fixture_file, "# Netscape HTTP Cookie File").unwrap();
+        drop(fixture_file);
+        let file = path.clone().into_os_string();
+        assert!(media_args(&url, Some(file.clone())).ends_with(&["--cookies".into(), file.clone()]));
+        let fixture = Url::parse("http://127.0.0.1/test").unwrap();
+        assert_eq!(media_args(&fixture, Some(file)), media_args(&fixture, None));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn distinguishes_youtube_verification_from_network_errors() {
+        for apostrophe in ["'", "’"] {
+            let detail =
+                format!("ERROR: [youtube] Sign in to confirm you{apostrophe}re not a bot.");
+            let error = MediaError::tool(detail.clone(), METADATA_ERROR);
+            assert!(error.message.contains("sign-in verification"));
+            assert_eq!(error.detail, Some(detail));
+        }
+        assert_eq!(
+            MediaError::tool("timeout".into(), METADATA_ERROR).message,
+            METADATA_ERROR
+        );
+    }
 
     #[test]
     fn canonicalizes_youtube_links_and_rejects_other_hosts() {

@@ -6,6 +6,14 @@
 
 Windows desktop app for transparent, high-quality video downloads. Tauri and Rust manage native operations, with a React and TypeScript UI.
 
+## YouTube verification
+
+In the Tauri app, open Settings → YouTube sign-in → Choose cookies file. Select a private, writable copy of a Netscape-format YouTube cookies.txt file and retry your link. Maxframe remembers the selection until exit. Use anonymous access clears it for the session. Neither option deletes the file.
+
+Maxframe tries anonymous access when the optional cookie path is empty, relative, missing, or points to a directory. Public videos can work without any configuration. YouTube may still require sign-in.
+
+If YouTube requires sign-in, you can opt in to using your own dedicated YouTube cookies file in Netscape format. Set `$env:MAXFRAME_YOUTUBE_COOKIES = 'C:\private\youtube.txt'` in PowerShell before starting Maxframe. Use an absolute path to a private, writable copy outside this repository. yt-dlp can update the file. Keep it private like a password and never attach it to a report. Maxframe does not import browser cookies automatically. To disable this option, run `Remove-Item Env:MAXFRAME_YOUTUBE_COOKIES` and restart Maxframe.
+
 ## Windows development
 
 Use Node.js 24.10 or newer, the Windows Rust MSVC toolchain, Visual Studio C++ Build Tools, and Microsoft Edge WebView2.

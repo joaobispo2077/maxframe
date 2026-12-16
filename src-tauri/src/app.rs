@@ -21,6 +21,7 @@ use crate::{
 type DownloadGate = Arc<Mutex<Option<Arc<AtomicBool>>>>;
 
 struct AppState {
+    cookies: Mutex<Option<PathBuf>>,
     tools: MediaTools,
     log_path: PathBuf,
     debug: AtomicBool,
@@ -187,7 +188,8 @@ async fn analyze_video_url(url: String, state: State<'_, AppState>) -> Result<An
     let sequence = state.start_operation(&url);
     let (input, video_id) =
         media::input_url(&url).map_err(|error| state.report_error(sequence, error.into()))?;
-    let tools = state.tools.clone();
+    let mut tools = state.tools.clone();
+    tools.cookies = lock(&state.cookies).clone();
     run_blocking(move || media::analyze(&tools, url, &input, video_id))
         .await?
         .map_err(|error| state.report_error(sequence, error))
@@ -203,7 +205,8 @@ async fn download_video(
     let sequence = state.start_operation(&request.url);
     let (input, _) = media::input_url(&request.url)
         .map_err(|error| state.report_error(sequence, error.into()))?;
-    let tools = state.tools.clone();
+    let mut tools = state.tools.clone();
+    tools.cookies = lock(&state.cookies).clone();
     run_blocking(move || -> Result<_, MediaError> {
         let file_path = output_path(&request, &window)?;
         media::download(
@@ -254,6 +257,41 @@ fn cancel_download(state: State<'_, AppState>) -> CancelResult {
     CancelResult {
         canceled: active.is_some(),
     }
+}
+
+#[tauri::command]
+async fn youtube_cookies(
+    action: String,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    match action.as_str() {
+        "choose" => {
+            let selected = run_blocking(move || {
+                window
+                    .dialog()
+                    .file()
+                    .set_parent(&window)
+                    .set_title("Choose a private YouTube cookies file")
+                    .add_filter("Netscape cookies", &["txt"])
+                    .blocking_pick_file()
+            })
+            .await?;
+            if let Some(file) = selected {
+                let path = file.into_path().map_err(|_| "Invalid file")?;
+                if !media::valid_cookies(&path) {
+                    return Err("Invalid cookies file".into());
+                }
+                *lock(&state.cookies) = Some(path);
+            }
+        }
+        "clear" => *lock(&state.cookies) = None,
+        "status" => (),
+        _ => return Err("Invalid action".into()),
+    }
+    Ok(lock(&state.cookies)
+        .as_deref()
+        .is_some_and(media::valid_cookies))
 }
 
 #[tauri::command]
@@ -416,6 +454,7 @@ fn configure(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     let tools = MediaTools::resolve(&handle.path().resource_dir()?).map_err(io::Error::other)?;
     app.manage(AppState {
+        cookies: Mutex::new(std::env::var_os("MAXFRAME_YOUTUBE_COOKIES").map(PathBuf::from)),
         tools,
         log_path: profile.join("maxframe-debug.log"),
         debug: AtomicBool::new(false),
@@ -461,6 +500,7 @@ pub(crate) fn run() {
             download_video,
             cancel_download,
             pick_output_folder,
+            youtube_cookies,
             show_item_in_folder,
             set_debug_mode,
             get_log_path,

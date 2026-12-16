@@ -42,6 +42,31 @@ export function SettingsPage({
   const [debugMode, setDebugModeState] = useState(getDebugModePreference);
   const [logPath, setLogPath] = useState<string | null>(null);
   const lastOutputFolder = getLastOutputFolder();
+  const cookies = window.maxframeApi.youtubeCookies;
+  const [selected, setSelected] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+
+  useEffect(() => {
+    void cookies?.('status')
+      .then(setSelected)
+      .catch(() => setProblem('Could not check the cookies file.'));
+  }, [cookies]);
+
+  async function changeCookies(action: 'choose' | 'clear') {
+    if (!cookies) return;
+    setBusy(true);
+    setProblem('');
+    try {
+      setSelected(await cookies(action));
+    } catch {
+      setProblem(
+        'Select a readable, writable Netscape cookies.txt file for YouTube.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     void window.maxframeApi.getLogPath().then(setLogPath);
@@ -127,6 +152,41 @@ export function SettingsPage({
 
       <Box borderTopWidth="1px" borderColor="border" pt={4}>
         <VStack align="stretch" gap={3}>
+          {cookies && (
+            <VStack align="stretch" gap={2}>
+              <Heading size="sm">YouTube sign-in</Heading>
+              <Text fontSize="sm" role="status">
+                {selected
+                  ? 'Cookies file selected for this session'
+                  : 'Using anonymous access'}
+              </Text>
+              <Text fontSize="xs" color="fg.muted">
+                If YouTube asks you to sign in, choose a private copy of your
+                YouTube cookies.txt file, then retry. yt-dlp may update this
+                file. Never share it.
+              </Text>
+              <HStack>
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void changeCookies('choose')}
+                >
+                  Choose cookies file
+                </Button>
+                {selected && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void changeCookies('clear')}
+                  >
+                    Use anonymous access
+                  </Button>
+                )}
+              </HStack>
+              {problem && <Text role="alert">{problem}</Text>}
+            </VStack>
+          )}
           <Heading size="sm">Developer</Heading>
           <HStack justify="space-between" align="center">
             <VStack align="start" gap={0}>

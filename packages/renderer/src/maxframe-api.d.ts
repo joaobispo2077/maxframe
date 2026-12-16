@@ -79,6 +79,7 @@ type MaxframeApi = {
   ) => () => void;
   cancelDownload: () => Promise<{ canceled: boolean }>;
   pickOutputFolder: () => Promise<PickOutputFolderResult>;
+  youtubeCookies?: (action: 'status' | 'choose' | 'clear') => Promise<boolean>;
   setDebugMode: (on: boolean) => Promise<void>;
   getDiagnostics: () => Promise<DiagnosticsReport>;
   getLogPath: () => Promise<string>;
