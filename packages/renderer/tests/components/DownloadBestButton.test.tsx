@@ -43,6 +43,25 @@ const RESULT = {
 };
 
 describe('DownloadBestButton', () => {
+  it('shows a large estimated download before clicking', () => {
+    render(
+      <DownloadBestButton
+        result={{
+          ...RESULT,
+          bestQuality: {
+            ...RESULT.bestQuality,
+            downloadBytes: 101_230_000_000,
+            estimatedSize: true,
+          },
+        }}
+        outputMode="mp4"
+        downloadBusy={false}
+        loading={false}
+        onDownload={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Download size · ≈ 101.23 GB/)).toBeInTheDocument();
+  });
   it('renders purple download-best CTA for mp4', () => {
     const onDownload = vi.fn();
     render(
@@ -58,6 +77,7 @@ describe('DownloadBestButton', () => {
     const button = screen.getByRole('button', {
       name: /download best mp4/i,
     });
+    expect(screen.getByText(/Size unavailable/)).toBeInTheDocument();
     fireEvent.click(button);
     expect(onDownload).toHaveBeenCalledWith('137', false);
   });

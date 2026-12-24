@@ -3,6 +3,7 @@ import type { AnalyzeVideoResult } from '../lib/analyzeVideoResultType.js';
 import type { FocusEvent, KeyboardEvent } from 'react';
 
 import { Badge, Box, Button, HStack, Text } from '@chakra-ui/react';
+import { downloadSize } from '../lib/downloadSize.js';
 
 import {
   describeQualityAgainstBest,
@@ -108,6 +109,9 @@ export function QualityResultRow({
       >
         <HStack gap={2} flexWrap="wrap" align="baseline">
           <Text fontWeight="bold">{qualityLabel}</Text>
+          <Text fontWeight="semibold" color="cyan.200">
+            {downloadSize(quality)}
+          </Text>
           {isBest ? (
             <Badge colorPalette="green" variant="solid" size="sm">
               Ranked #1 (app)
