@@ -23,6 +23,7 @@ export function setDefaultOutputMode(mode: OutputMode): void {
 
 export function getLastOutputFolder(): string | undefined {
   const stored = localStorage.getItem(LAST_OUTPUT_FOLDER_KEY);
+  if (stored && /^[a-z]:$/i.test(stored)) return stored + '\\';
   return stored && stored.length > 0 ? stored : undefined;
 }
 
@@ -34,6 +35,9 @@ export function setLastOutputFolder(folderPath: string): void {
 export function parentFolderFromFilePath(filePath: string): string {
   const normalized = filePath.replace(/\\/g, '/');
   const lastSlash = normalized.lastIndexOf('/');
+  if (lastSlash === 2 && /^[a-z]:\//i.test(normalized)) {
+    return normalized.slice(0, 2) + '\\';
+  }
   if (lastSlash <= 0) {
     return filePath;
   }

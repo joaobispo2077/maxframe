@@ -78,10 +78,32 @@ describe('useQueueRunner', () => {
     };
   });
 
+  it('keeps the batch queued when Vivaldi locks its database', async () => {
+    vi.mocked(window.maxframeApi.analyzeVideoUrl).mockRejectedValueOnce(
+      new Error('Vivaldi has locked its cookie database.'),
+    );
+    const { result } = renderHook(() =>
+      useHarness([
+        { id: 'j1', url: 'https://www.youtube.com/watch?v=aaa' },
+        { id: 'j2', url: 'https://www.youtube.com/watch?v=bbb' },
+      ]),
+    );
+    await act(async () => {
+      await result.current.runner.start();
+    });
+    await waitFor(() =>
+      expect(result.current.runner.error).toContain('Close Vivaldi'),
+    );
+    expect(result.current.runner.running).toBe(false);
+    expect(result.current.model.jobs).toHaveLength(2);
+    expect(result.current.model.historyJobs).toHaveLength(0);
+  });
+
   it('processes two jobs through analyze and download into history', async () => {
+    localStorage.setItem('maxframe.lastOutputFolder', 'D:');
     const downloadVideo = vi
       .fn()
-      .mockResolvedValue({ outputPath: 'C:\\Batch\\Video A - Channel.mp4' });
+      .mockResolvedValue({ outputPath: 'D:\\Video A - Channel.mp4' });
     window.maxframeApi.downloadVideo = downloadVideo;
 
     const { result } = renderHook(() =>
@@ -105,7 +127,9 @@ describe('useQueueRunner', () => {
 
     expect(window.maxframeApi.analyzeVideoUrl).toHaveBeenCalledTimes(2);
     expect(downloadVideo).toHaveBeenCalledTimes(2);
-    expect(downloadVideo.mock.calls[0]?.[0]?.outputDir).toBe('C:\\Batch');
+    expect(downloadVideo.mock.calls[0]?.[0]?.outputDir).toBe('D:\\');
+    expect(downloadVideo.mock.calls[1]?.[0]?.outputDir).toBe('D:\\');
+    expect(localStorage.getItem('maxframe.lastOutputFolder')).toBe('D:\\');
     expect(result.current.runner.running).toBe(false);
   });
 

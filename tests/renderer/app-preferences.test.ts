@@ -28,6 +28,9 @@ describe('appPreferences', () => {
   });
 
   it('extracts parent folder from Windows file path', () => {
+    expect(parentFolderFromFilePath('D:\\song.mp4')).toBe('D:\\');
+    setLastOutputFolder('D:');
+    expect(getLastOutputFolder()).toBe('D:\\');
     expect(parentFolderFromFilePath('C:\\Videos\\song.mp4')).toBe('C:\\Videos');
   });
 });

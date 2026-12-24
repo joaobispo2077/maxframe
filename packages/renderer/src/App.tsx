@@ -87,6 +87,7 @@ function App() {
         <QueueView
           queue={queue}
           runner={{
+            error: runner.error,
             running: runner.running,
             canStart:
               queue.model.jobs.length > 0 &&

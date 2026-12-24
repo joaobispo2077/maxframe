@@ -8,7 +8,6 @@ import { parseYtdlpProgressLine } from '@src/domain/progress/parseYtdlpProgressL
 
 import {
   getLastOutputFolder,
-  parentFolderFromFilePath,
   setLastOutputFolder,
   type OutputMode,
 } from '../lib/appPreferences.js';
@@ -36,6 +35,15 @@ export function useQueueRunner({
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const processingRef = useRef(false);
+  const pauseIfLocked = useCallback((message: string) => {
+    if (!message.includes('Vivaldi has locked its cookie database'))
+      return false;
+    setError(
+      'Close Vivaldi completely, then press Start queue to resume. Your remaining links are still queued.',
+    );
+    setRunning(false);
+    return true;
+  }, []);
   const stopRequestedRef = useRef(false);
   const outputDirRef = useRef<string | undefined>(getLastOutputFolder());
 
@@ -80,6 +88,7 @@ export function useQueueRunner({
         });
       } catch (caught) {
         const msg = caught instanceof Error ? caught.message : 'Analyze failed';
+        if (pauseIfLocked(msg)) return;
         dispatch({
           type: 'failJob',
           jobId,
@@ -90,7 +99,7 @@ export function useQueueRunner({
         dispatch({ type: 'setActiveJob', id: null });
       }
     },
-    [dispatch, outputMode],
+    [dispatch, outputMode, pauseIfLocked],
   );
 
   const runDownloadStep = useCallback(
@@ -140,14 +149,15 @@ export function useQueueRunner({
         if (stopRequestedRef.current) {
           return;
         }
-        setLastOutputFolder(parentFolderFromFilePath(outputPath));
-        outputDirRef.current = parentFolderFromFilePath(outputPath);
+        setLastOutputFolder(outputDir);
         dispatch({ type: 'completeJob', jobId, outputPath });
       } catch (caught) {
         const msg =
           caught instanceof Error ? caught.message : 'Download failed';
         if (msg === 'Download canceled.' || stopRequestedRef.current) {
           dispatch({ type: 'cancelJob', jobId });
+        } else if (pauseIfLocked(msg)) {
+          dispatch({ type: 'setDownloadStarted', jobId, started: false });
         } else {
           dispatch({
             type: 'failJob',
@@ -161,7 +171,7 @@ export function useQueueRunner({
         dispatch({ type: 'setActiveJob', id: null });
       }
     },
-    [dispatch, outputMode],
+    [dispatch, outputMode, pauseIfLocked],
   );
 
   useEffect(() => {

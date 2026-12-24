@@ -71,6 +71,16 @@ function initialProgress(): QueueJob['progress'] {
   };
 }
 
+export function failedQueueUrls(model: QueueModel): string[] {
+  const latest = new Map(
+    model.historyJobs.map((job) => [job.submittedUrl, job.terminal]),
+  );
+  for (const job of model.jobs) latest.delete(job.submittedUrl);
+  return [...latest]
+    .filter(([, state]) => state === 'failed')
+    .map(([url]) => url);
+}
+
 export function createEmptyQueueModel(): QueueModel {
   return { jobs: [], historyJobs: [], activeJobId: null };
 }
