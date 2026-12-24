@@ -1,6 +1,6 @@
 use std::{
     ffi::{OsStr, OsString},
-    io::{self, BufRead, BufReader, Read},
+    io::{self, BufRead, BufReader, Read, Write},
     process::{Child, Command, ExitStatus, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     thread,
@@ -38,6 +38,7 @@ pub(crate) fn run(
     args: &[OsString],
     timeout: Option<Duration>,
     canceled: Option<&AtomicBool>,
+    input: Option<&str>,
     progress: impl Fn(&str) + Sync,
 ) -> Result<Captured, String> {
     if is_canceled(canceled) {
@@ -45,9 +46,16 @@ pub(crate) fn run(
     }
 
     let mut command = Command::new(executable);
+    // yt-dlp starts its own Node runtime. App launchers and test runners
+    // can inject loaders that interfere with that isolated process.
+    command.env_remove("NODE_OPTIONS").env_remove("NODE_PATH");
     command
         .args(args)
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(windows)]
@@ -72,6 +80,11 @@ pub(crate) fn run(
     let stderr = child.stderr.take().expect("stderr was piped");
 
     thread::scope(|scope| -> Result<_, String> {
+        let writer = child
+            .stdin
+            .take()
+            .zip(input)
+            .map(|(mut pipe, text)| scope.spawn(move || pipe.write_all(text.as_bytes())));
         let stdout = scope.spawn(|| drain(stdout, STDOUT_LIMIT, false, &progress));
         let stderr = scope.spawn(|| drain(stderr, STDERR_LIMIT, true, &progress));
         let status = wait(&mut child, timeout, canceled);
@@ -82,6 +95,14 @@ pub(crate) fn run(
         // even when the main process exits before its children release the pipes.
         drop(tree);
         let _ = child.wait();
+        if let Some(writer) = writer {
+            let result = writer
+                .join()
+                .map_err(|_| "Metadata writer stopped.".to_string())?;
+            if status.as_ref().is_ok_and(ExitStatus::success) {
+                result.map_err(|error| error.to_string())?;
+            }
+        }
         let stdout = stdout
             .join()
             .map_err(|_| "The media tool output reader stopped.".to_owned())?

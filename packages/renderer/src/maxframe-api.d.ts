@@ -12,6 +12,8 @@ type InitialAppState = {
 };
 
 type QualityOption = {
+  downloadBytes?: number;
+  estimatedSize?: boolean;
   formatId: string;
   container: string;
   resolutionLabel: string;
@@ -79,7 +81,9 @@ type MaxframeApi = {
   ) => () => void;
   cancelDownload: () => Promise<{ canceled: boolean }>;
   pickOutputFolder: () => Promise<PickOutputFolderResult>;
-  youtubeCookies?: (action: 'status' | 'choose' | 'clear') => Promise<boolean>;
+  youtubeCookies?: (
+    action: 'status' | 'choose' | 'clear' | 'vivaldi' | 'firefox',
+  ) => Promise<'anonymous' | 'file' | 'vivaldi' | 'firefox'>;
   setDebugMode: (on: boolean) => Promise<void>;
   getDiagnostics: () => Promise<DiagnosticsReport>;
   getLogPath: () => Promise<string>;

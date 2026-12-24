@@ -9,9 +9,18 @@ use crate::process;
 
 pub(crate) const VERSION_TIMEOUT: Duration = Duration::from_secs(8);
 
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum CookieSource {
+    Anonymous,
+    Vivaldi,
+    Firefox,
+    File(PathBuf),
+}
+
 #[derive(Clone)]
 pub(crate) struct MediaTools {
-    pub cookies: Option<PathBuf>,
+    pub analysis: std::sync::Arc<std::sync::Mutex<Option<crate::media::RecentAnalysis>>>,
+    pub cookies: CookieSource,
     pub ytdlp: Tool,
     pub ffmpeg: Tool,
 }
@@ -26,7 +35,8 @@ impl MediaTools {
     pub fn resolve(resource_dir: &Path) -> Result<Self, String> {
         let bundled = bundled_dir(resource_dir)?;
         Ok(Self {
-            cookies: None,
+            analysis: Default::default(),
+            cookies: CookieSource::Anonymous,
             ytdlp: resolve_tool("yt-dlp", "YT_DLP_PATH", &bundled),
             ffmpeg: resolve_tool("ffmpeg", "FFMPEG_PATH", &bundled),
         })
@@ -42,6 +52,7 @@ impl Tool {
             self.executable.as_os_str(),
             &[OsString::from(flag)],
             Some(VERSION_TIMEOUT),
+            None,
             None,
             |_| {},
         )?

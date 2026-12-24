@@ -8,6 +8,10 @@ Windows desktop app for transparent, high-quality video downloads. Tauri and Rus
 
 ## YouTube verification
 
+For Firefox, open Settings → YouTube sign-in → Use Firefox. Maxframe saves the browser choice and uses yt-dlp’s Firefox integration during YouTube analysis and downloads. No cookie export is required.
+
+For Vivaldi, select Settings → YouTube sign-in → Use Vivaldi. Close Vivaldi completely before analyzing or downloading and keep it closed for the whole queue. Maxframe saves the browser preference and asks yt-dlp to read the local session directly for YouTube. No manual export is needed. Select Use anonymous access to turn this off.
+
 In the Tauri app, open Settings → YouTube sign-in → Choose cookies file. Select a private, writable copy of a Netscape-format YouTube cookies.txt file and retry your link. Maxframe remembers the selection until exit. Use anonymous access clears it for the session. Neither option deletes the file.
 
 Maxframe tries anonymous access when the optional cookie path is empty, relative, missing, or points to a directory. Public videos can work without any configuration. YouTube may still require sign-in.

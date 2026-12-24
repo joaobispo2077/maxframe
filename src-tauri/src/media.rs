@@ -9,12 +9,66 @@ use std::{
 };
 use url::Url;
 
-use crate::{process, tools::MediaTools};
+use crate::{
+    process,
+    tools::{CookieSource, MediaTools},
+};
 
 const METADATA_TIMEOUT: Duration = Duration::from_secs(90);
 const OUTDATED_MESSAGE: &str = "YouTube refused this video because yt-dlp is out of date. Update yt-dlp to the latest version (or set YT_DLP_PATH to a current binary) and try again.";
 const METADATA_ERROR: &str = "Could not analyze this video right now. Please try again.";
 const OUTPUT_MARKER: &str = "__MAXFRAME_OUTPUT__";
+
+fn retry_media<T>(
+    args: &[OsString],
+    mut attempt: impl FnMut() -> Result<T, String>,
+    mut wait: impl FnMut(Duration) -> Result<(), String>,
+) -> Result<T, String> {
+    for seconds in [5, 20] {
+        match attempt() {
+            Err(message) if retryable(&message, args) => wait(Duration::from_secs(seconds))?,
+            result => return result,
+        }
+    }
+    attempt()
+}
+
+fn verification_prompt(lower: &str) -> bool {
+    lower.contains("sign in to confirm") && lower.contains("not a bot")
+}
+
+fn retryable(message: &str, args: &[OsString]) -> bool {
+    let lower = message.to_ascii_lowercase();
+    if verification_prompt(&lower) {
+        return RecentAnalysis::cookie_source(args) == CookieSource::Anonymous;
+    }
+    [
+        "timed out",
+        "connection reset",
+        "temporarily unavailable",
+        "http error 500",
+        "http error 502",
+        "http error 503",
+        "http error 504",
+        "remote end closed connection",
+    ]
+    .iter()
+    .any(|reason| lower.contains(reason))
+}
+
+fn wait_for_retry(delay: Duration, canceled: &AtomicBool) -> Result<(), String> {
+    let end = std::time::Instant::now() + delay;
+    loop {
+        if canceled.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(process::CANCELED.to_owned());
+        }
+        let remaining = end.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
+            return Ok(());
+        }
+        std::thread::sleep(remaining.min(Duration::from_millis(100)));
+    }
+}
 
 #[derive(Debug)]
 pub(crate) struct MediaError {
@@ -33,9 +87,29 @@ impl From<String> for MediaError {
 
 impl MediaError {
     fn tool(detail: String, fallback: &str) -> Self {
+        Self::request(detail, fallback, &[])
+    }
+
+    fn request(detail: String, fallback: &str, args: &[OsString]) -> Self {
         let lower = detail.to_ascii_lowercase();
-        let message = if lower.contains("sign in to confirm") && lower.contains("not a bot") {
-            "YouTube requested sign-in verification. In Settings, choose a current YouTube cookies file, then retry."
+        let source = RecentAnalysis::cookie_source(args);
+        let vivaldi = source == CookieSource::Vivaldi;
+        let message = if source == CookieSource::Firefox && verification_prompt(&lower) {
+            "YouTube requested verification with Firefox. Check the YouTube session in the active Firefox profile."
+        } else if source == CookieSource::Firefox && lower.contains("cookie") {
+            "Could not read the Firefox session. Open YouTube in Firefox and check your profile, then retry."
+        } else if vivaldi && lower.contains("could not copy") && lower.contains("cookie database") {
+            "Close all Vivaldi windows and background processes, then retry. Vivaldi has locked its cookie database."
+        } else if vivaldi && lower.contains("decrypt") {
+            "Windows could not unlock the Vivaldi session. Run Maxframe under the same Windows account as Vivaldi."
+        } else if vivaldi && verification_prompt(&lower) {
+            "YouTube requested sign-in verification with Vivaldi. Check YouTube in Vivaldi, close the browser, then retry."
+        } else if verification_prompt(&lower) {
+            if args.iter().any(|arg| arg == "--cookies") {
+                "YouTube requested sign-in verification even with the selected cookies file. Check your YouTube session and select a fresh file in Settings."
+            } else {
+                "YouTube requested sign-in verification for anonymous access. Automatic retries ended. Try again later."
+            }
         } else if lower.contains("not available on this app") {
             OUTDATED_MESSAGE
         } else {
@@ -51,6 +125,11 @@ impl MediaError {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct QualityOption {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    download_bytes: Option<f64>,
+    estimated_size: bool,
+    #[serde(skip)]
+    aac: bool,
     format_id: String,
     container: String,
     resolution_label: String,
@@ -198,6 +277,40 @@ fn fixture_url(video_id: Option<&str>) -> Result<Option<Url>, String> {
     Ok(Some(origin))
 }
 
+// Keep signed stream URLs in memory only, for one immediate download.
+pub(crate) struct RecentAnalysis {
+    url: Url,
+    cookies: CookieSource,
+    when: std::time::Instant,
+    json: String,
+}
+
+impl RecentAnalysis {
+    fn cookie_source(args: &[OsString]) -> CookieSource {
+        if let Some(pair) = args
+            .windows(2)
+            .find(|pair| pair[0] == "--cookies-from-browser")
+        {
+            if pair[1] == "firefox" {
+                return CookieSource::Firefox;
+            }
+            if pair[1] == "vivaldi" {
+                return CookieSource::Vivaldi;
+            }
+        }
+        args.windows(2)
+            .find(|pair| pair[0] == "--cookies")
+            .map(|pair| CookieSource::File(PathBuf::from(&pair[1])))
+            .unwrap_or(CookieSource::Anonymous)
+    }
+
+    fn matches(&self, url: &Url, cookies: &CookieSource) -> bool {
+        self.url == *url
+            && &self.cookies == cookies
+            && self.when.elapsed() < Duration::from_secs(300)
+    }
+}
+
 pub(crate) fn analyze(
     tools: &MediaTools,
     submitted: String,
@@ -215,17 +328,36 @@ pub(crate) fn analyze(
     }
     let mut arguments = ytdlp_base_args(url, tools);
     arguments.extend(options(&["-J", "--skip-download", "--", url.as_str()]));
-    let captured = process::run(
-        tools.ytdlp.executable.as_os_str(),
+    let captured = retry_media(
         &arguments,
-        Some(METADATA_TIMEOUT),
-        None,
-        |_| {},
+        || {
+            process::run(
+                tools.ytdlp.executable.as_os_str(),
+                &arguments,
+                Some(METADATA_TIMEOUT),
+                None,
+                None,
+                |_| {},
+            )
+            .and_then(process::Captured::require_success)
+        },
+        |delay| {
+            std::thread::sleep(delay);
+            Ok(())
+        },
     )
-    .and_then(process::Captured::require_success)
-    .map_err(|detail| MediaError::tool(detail, METADATA_ERROR))?;
-    parse_analysis(&captured.stdout, submitted, video_id)
-        .map_err(|detail| MediaError::tool(detail, METADATA_ERROR))
+    .map_err(|detail| MediaError::request(detail, METADATA_ERROR, &arguments))?;
+    let analysis = parse_analysis(&captured.stdout, submitted, video_id)
+        .map_err(|detail| MediaError::tool(detail, METADATA_ERROR))?;
+    if url.scheme() == "https" && captured.stdout.len() <= 8 * 1024 * 1024 {
+        *tools.analysis.lock().unwrap_or_else(|e| e.into_inner()) = Some(RecentAnalysis {
+            url: url.clone(),
+            cookies: RecentAnalysis::cookie_source(&arguments),
+            when: std::time::Instant::now(),
+            json: captured.stdout,
+        });
+    }
+    Ok(analysis)
 }
 
 fn parse_analysis(
@@ -236,12 +368,13 @@ fn parse_analysis(
     let payload: Value = serde_json::from_str(stdout)
         .map_err(|error| format!("yt-dlp returned invalid JSON: {error}"))?;
     let values = payload.get("formats").and_then(Value::as_array);
+    let duration = number(&payload, "duration").filter(|d| *d > 0.0);
     let mut seen_video = HashSet::new();
     let mut seen_audio = HashSet::new();
     let mut video = Vec::new();
     let mut audio = Vec::new();
     for entry in values.into_iter().flatten() {
-        let Some(row) = quality_row(entry) else {
+        let Some(row) = quality_row(entry, duration) else {
             continue;
         };
         if row.has_video && seen_video.insert(row.format_id.clone()) {
@@ -268,6 +401,15 @@ fn parse_analysis(
             .unwrap_or_default()
             .total_cmp(&left.audio_bitrate_kbps.unwrap_or_default())
     });
+    // Match the AAC preference of the MP4 merge selector.
+    let companion = audio.iter().find(|a| a.aac).or_else(|| audio.first());
+    for row in video.iter_mut().filter(|row| !row.has_audio) {
+        row.download_bytes = row
+            .download_bytes
+            .zip(companion.and_then(|a| a.download_bytes))
+            .map(|(video, audio)| video + audio);
+        row.estimated_size = true;
+    }
     Ok(Analysis {
         url: submitted,
         video_id,
@@ -283,7 +425,28 @@ fn parse_analysis(
     })
 }
 
-fn quality_row(entry: &Value) -> Option<QualityOption> {
+fn stream_size(
+    entry: &Value,
+    duration: Option<f64>,
+    video: bool,
+    audio: bool,
+) -> (Option<f64>, bool) {
+    let positive = |key| number(entry, key).filter(|value| *value > 0.0);
+    if let Some(bytes) = positive("filesize") {
+        return (Some(bytes), false);
+    }
+    let estimate = positive("filesize_approx").or_else(|| {
+        let rate = positive("tbr").or_else(|| match (video, audio) {
+            (true, true) => Some(positive("vbr")? + positive("abr")?),
+            (true, false) => positive("vbr"),
+            _ => positive("abr"),
+        })?;
+        Some((rate * 125.0 * duration?).round())
+    });
+    (estimate, true)
+}
+
+fn quality_row(entry: &Value, duration: Option<f64>) -> Option<QualityOption> {
     let format = entry.get("format_id")?;
     let format_id = match format {
         Value::String(value) => value.trim().to_owned(),
@@ -308,7 +471,11 @@ fn quality_row(entry: &Value) -> Option<QualityOption> {
     } else {
         0.0
     };
+    let (download_bytes, estimated_size) = stream_size(entry, duration, has_video, has_audio);
     Some(QualityOption {
+        download_bytes,
+        estimated_size,
+        aac: text(entry, "acodec").is_some_and(|c| c.starts_with("mp4a")),
         format_id,
         container: text(entry, "ext").unwrap_or("unknown").to_owned(),
         resolution_label: if has_video {
@@ -330,7 +497,7 @@ fn quality_row(entry: &Value) -> Option<QualityOption> {
         } else {
             None
         },
-        audio_bitrate_kbps: number(entry, "abr"),
+        audio_bitrate_kbps: number(entry, "abr").filter(|n| *n > 0.0),
     })
 }
 
@@ -450,26 +617,43 @@ pub(crate) fn download(
             "mp4",
         ])),
     }
-    args.extend(options(&["--", url.as_str()]));
-    let output = process::run(
-        tools.ytdlp.executable.as_os_str(),
+    let info = tools
+        .analysis
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take_if(|entry| entry.matches(url, &RecentAnalysis::cookie_source(&args)));
+    if info.is_some() {
+        args.extend(options(&["--load-info-json", "-"]));
+    } else {
+        args.extend(options(&["--", url.as_str()]));
+    }
+    let output = retry_media(
         &args,
-        None,
-        Some(canceled),
-        |line| {
-            if !line.starts_with(OUTPUT_MARKER) {
-                progress(line);
-            }
+        || {
+            process::run(
+                tools.ytdlp.executable.as_os_str(),
+                &args,
+                None,
+                Some(canceled),
+                info.as_ref().map(|entry| entry.json.as_str()),
+                |line| {
+                    if !line.starts_with(OUTPUT_MARKER) {
+                        progress(line);
+                    }
+                },
+            )
+            .and_then(process::Captured::require_success)
         },
+        |delay| wait_for_retry(delay, canceled),
     )
-    .and_then(process::Captured::require_success)
     .map_err(|detail| {
         if detail == process::CANCELED {
             MediaError::from(detail)
         } else {
-            MediaError::tool(
+            MediaError::request(
                 detail,
                 "The download failed. Check your connection and try again.",
+                &args,
             )
         }
     })?;
@@ -520,10 +704,10 @@ pub(crate) fn valid_cookies(path: &Path) -> bool {
 }
 
 fn ytdlp_base_args(url: &Url, tools: &MediaTools) -> Vec<OsString> {
-    media_args(url, tools.cookies.clone().map(PathBuf::into_os_string))
+    media_args(url, &tools.cookies)
 }
 
-fn media_args(url: &Url, cookies: Option<OsString>) -> Vec<OsString> {
+fn media_args(url: &Url, cookies: &CookieSource) -> Vec<OsString> {
     let mut args = options(&[
         "--ignore-config",
         "--no-warnings",
@@ -544,11 +728,15 @@ fn media_args(url: &Url, cookies: Option<OsString>) -> Vec<OsString> {
             Some("www.youtube.com" | "youtube.com" | "m.youtube.com" | "youtu.be")
         )
     {
-        if let Some(file) = cookies.filter(|value| !value.is_empty()) {
+        if *cookies == CookieSource::Firefox {
+            args.extend(options(&["--cookies-from-browser", "firefox"]));
+        } else if *cookies == CookieSource::Vivaldi {
+            args.extend(options(&["--cookies-from-browser", "vivaldi"]));
+        } else if let CookieSource::File(file) = cookies {
             let path = Path::new(&file);
             if valid_cookies(path) {
                 args.push("--cookies".into());
-                args.push(file);
+                args.push(file.as_os_str().to_owned());
             }
         }
     }
@@ -561,7 +749,7 @@ fn options(values: &[&str]) -> Vec<OsString> {
 
 fn format_selector(request: &DownloadRequest) -> String {
     if request.output_mode == OutputMode::Mp3 {
-        return "bestaudio/best".to_owned();
+        return format!("{}[acodec!=none]/bestaudio/best", request.format_id);
     }
     if request.has_audio {
         return request.format_id.clone();
@@ -574,9 +762,104 @@ mod tests {
     use super::*;
 
     #[test]
+    fn intermittent_anonymous_prompt_retries_twice_without_changing_credentials() {
+        let prompt = "ERROR: [youtube] Sign in to confirm you’re not a bot";
+        let mut calls = 0;
+        let mut waits = Vec::new();
+        let result = retry_media::<()>(
+            &[],
+            || {
+                calls += 1;
+                Err(prompt.into())
+            },
+            |delay| {
+                waits.push(delay.as_secs());
+                Ok(())
+            },
+        );
+        assert_eq!(result, Err(prompt.into()));
+        assert_eq!(calls, 3);
+        assert_eq!(waits, [5, 20]);
+        assert!(!retryable(prompt, &options(&["--cookies", "private.txt"])));
+        assert!(!retryable("Sign in to confirm your age", &[]));
+    }
+
+    #[test]
+    fn bounded_retries_respect_cancellation_and_permanent_errors() {
+        let mut waits = Vec::new();
+        let mut calls = 0;
+        let result = retry_media(
+            &[],
+            || {
+                calls += 1;
+                if calls < 3 {
+                    Err("HTTP Error 503".into())
+                } else {
+                    Ok(42)
+                }
+            },
+            |d| {
+                waits.push(d.as_secs());
+                Ok(())
+            },
+        );
+        assert_eq!(result, Ok(42));
+        assert_eq!(waits, [5, 20]);
+        let stopped = AtomicBool::new(true);
+        assert_eq!(
+            retry_media::<()>(
+                &[],
+                || Err("timed out".into()),
+                |d| wait_for_retry(d, &stopped)
+            ),
+            Err(process::CANCELED.into())
+        );
+        for permanent in [
+            "Choose an absolute output folder.",
+            process::CANCELED,
+            "Sign in to confirm",
+            "HTTP Error 404",
+        ] {
+            assert!(!retryable(permanent, &[]));
+        }
+    }
+
+    #[test]
+    fn firefox_is_distinct_from_vivaldi_and_scoped_to_youtube() {
+        let url = Url::parse("https://www.youtube.com/watch?v=Qx5vwgJ2-zI").unwrap();
+        let args = media_args(&url, &CookieSource::Firefox);
+        assert!(args.ends_with(&options(&["--cookies-from-browser", "firefox"])));
+        assert!(RecentAnalysis::cookie_source(&args) == CookieSource::Firefox);
+        assert!(!retryable("Sign in to confirm you're not a bot", &args));
+        let local = Url::parse("http://127.0.0.1/test").unwrap();
+        assert_eq!(
+            media_args(&local, &CookieSource::Firefox),
+            media_args(&local, &CookieSource::Anonymous)
+        );
+    }
+
+    #[test]
+    fn vivaldi_is_scoped_to_youtube_and_reports_locked_browser() {
+        let url = Url::parse("https://www.youtube.com/watch?v=Qx5vwgJ2-zI").unwrap();
+        let args = media_args(&url, &CookieSource::Vivaldi);
+        assert!(args.ends_with(&options(&["--cookies-from-browser", "vivaldi"])));
+        assert!(RecentAnalysis::cookie_source(&args) == CookieSource::Vivaldi);
+        assert!(
+            MediaError::request("Could not copy Chrome cookie database".into(), "", &args)
+                .message
+                .contains("Close all Vivaldi")
+        );
+        let local = Url::parse("http://127.0.0.1/test").unwrap();
+        assert_eq!(
+            media_args(&local, &CookieSource::Vivaldi),
+            media_args(&local, &CookieSource::Anonymous)
+        );
+    }
+
+    #[test]
     fn cookies_require_explicit_local_file_and_youtube_https() {
         let url = Url::parse("https://www.youtube.com/watch?v=FOqxuzEr4R4").unwrap();
-        let anonymous = media_args(&url, None);
+        let anonymous = media_args(&url, &CookieSource::Anonymous);
         assert!(!anonymous.iter().any(|arg| arg == "--cookies"));
         let directory = std::env::current_dir().unwrap();
         for invalid in [
@@ -587,7 +870,10 @@ mod tests {
                 .into_os_string(),
             directory.into_os_string(),
         ] {
-            assert_eq!(media_args(&url, Some(invalid)), anonymous);
+            assert_eq!(
+                media_args(&url, &CookieSource::File(invalid.into())),
+                anonymous
+            );
         }
         let path =
             std::env::temp_dir().join(format!("maxframe-cookies-{}.txt", std::process::id()));
@@ -601,10 +887,36 @@ mod tests {
         writeln!(fixture_file, "# Netscape HTTP Cookie File").unwrap();
         drop(fixture_file);
         let file = path.clone().into_os_string();
-        assert!(media_args(&url, Some(file.clone())).ends_with(&["--cookies".into(), file.clone()]));
+        assert!(media_args(&url, &CookieSource::File(file.clone().into()))
+            .ends_with(&["--cookies".into(), file.clone()]));
         let fixture = Url::parse("http://127.0.0.1/test").unwrap();
-        assert_eq!(media_args(&fixture, Some(file)), media_args(&fixture, None));
+        assert_eq!(
+            media_args(&fixture, &CookieSource::File(file.into())),
+            media_args(&fixture, &CookieSource::Anonymous)
+        );
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn analysis_reuse_requires_same_video_and_session_within_five_minutes() {
+        let (url, _) = input_url("https://youtu.be/jP6DQjz2420?si=share").unwrap();
+        let mut recent = RecentAnalysis {
+            url: url.clone(),
+            cookies: CookieSource::Anonymous,
+            when: std::time::Instant::now(),
+            json: String::new(),
+        };
+        assert!(recent.matches(&url, &CookieSource::Anonymous));
+        assert!(!recent.matches(
+            &input_url("https://youtu.be/abcdefghijk").unwrap().0,
+            &CookieSource::Anonymous
+        ));
+        assert!(!recent.matches(
+            &url,
+            &RecentAnalysis::cookie_source(&options(&["--cookies", "example.txt"]))
+        ));
+        recent.when -= Duration::from_secs(301);
+        assert!(!recent.matches(&url, &CookieSource::Anonymous));
     }
 
     #[test]
@@ -614,6 +926,14 @@ mod tests {
                 format!("ERROR: [youtube] Sign in to confirm you{apostrophe}re not a bot.");
             let error = MediaError::tool(detail.clone(), METADATA_ERROR);
             assert!(error.message.contains("sign-in verification"));
+            assert!(error.message.contains("anonymous"));
+            assert!(MediaError::request(
+                detail.clone(),
+                METADATA_ERROR,
+                &options(&["--cookies", "private.txt"])
+            )
+            .message
+            .contains("selected cookies file"));
             assert_eq!(error.detail, Some(detail));
         }
         assert_eq!(
@@ -632,6 +952,23 @@ mod tests {
         assert_eq!(id.as_deref(), Some("abcdefghijk"));
         assert!(input_url("https://example.com/watch?v=abcdefghijk").is_err());
         assert!(input_url("https://user@www.youtube.com/watch?v=abcdefghijk").is_err());
+    }
+
+    #[test]
+    fn sizes_include_preferred_audio_and_do_not_double_count_muxed_tracks() {
+        let result = parse_analysis(r#"{"duration":100,"formats":[
+            {"format_id":"v","height":2160,"vcodec":"vp9","filesize":1000000000,"filesize_approx":5},
+            {"format_id":"m","height":720,"vcodec":"avc1","acodec":"mp4a","filesize":100},
+            {"format_id":"o","acodec":"opus","abr":160,"filesize_approx":2100000},
+            {"format_id":"a","acodec":"mp4a.40.2","abr":128}
+        ]}"#,String::new(),None).unwrap();
+        assert_eq!(result.qualities[0].download_bytes, Some(1_001_600_000.0));
+        assert!(result.qualities[0].estimated_size);
+        assert_eq!(result.qualities[1].download_bytes, Some(100.0));
+        assert!(!result.qualities[1].estimated_size);
+        assert_eq!(result.audio_qualities[0].download_bytes, Some(2_100_000.0));
+        assert!(result.audio_qualities[0].estimated_size);
+        assert_eq!(stream_size(&Value::Null, None, true, false).0, None);
     }
 
     #[test]
@@ -665,7 +1002,10 @@ mod tests {
             "137+ba[acodec^=mp4a]/137+ba/best"
         );
         request.output_mode = OutputMode::Mp3;
-        assert_eq!(format_selector(&request), "bestaudio/best");
+        assert_eq!(
+            format_selector(&request),
+            "137[acodec!=none]/bestaudio/best"
+        );
         request.suggested_file_name = "../video.mp3".to_owned();
         assert!(suggested_file_name(&request).is_err());
     }

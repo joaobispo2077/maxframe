@@ -43,7 +43,9 @@ export function SettingsPage({
   const [logPath, setLogPath] = useState<string | null>(null);
   const lastOutputFolder = getLastOutputFolder();
   const cookies = window.maxframeApi.youtubeCookies;
-  const [selected, setSelected] = useState(false);
+  const [selected, setSelected] = useState<
+    'anonymous' | 'file' | 'vivaldi' | 'firefox'
+  >('anonymous');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
 
@@ -53,7 +55,9 @@ export function SettingsPage({
       .catch(() => setProblem('Could not check the cookies file.'));
   }, [cookies]);
 
-  async function changeCookies(action: 'choose' | 'clear') {
+  async function changeCookies(
+    action: 'choose' | 'clear' | 'vivaldi' | 'firefox',
+  ) {
     if (!cookies) return;
     setBusy(true);
     setProblem('');
@@ -61,7 +65,9 @@ export function SettingsPage({
       setSelected(await cookies(action));
     } catch {
       setProblem(
-        'Select a readable, writable Netscape cookies.txt file for YouTube.',
+        action === 'choose'
+          ? 'Select a readable, writable Netscape cookies.txt file for YouTube.'
+          : 'Could not save your YouTube preference.',
       );
     } finally {
       setBusy(false);
@@ -156,16 +162,40 @@ export function SettingsPage({
             <VStack align="stretch" gap={2}>
               <Heading size="sm">YouTube sign-in</Heading>
               <Text fontSize="sm" role="status">
-                {selected
-                  ? 'Cookies file selected for this session'
-                  : 'Using anonymous access'}
+                {selected === 'firefox'
+                  ? 'Using Firefox for YouTube'
+                  : selected === 'vivaldi'
+                    ? 'Using Vivaldi for YouTube'
+                    : selected === 'file'
+                      ? 'Cookies file selected for this session'
+                      : 'Using anonymous access'}
               </Text>
               <Text fontSize="xs" color="fg.muted">
-                If YouTube asks you to sign in, choose a private copy of your
-                YouTube cookies.txt file, then retry. yt-dlp may update this
-                file. Never share it.
+                {selected === 'vivaldi' &&
+                  'Close Vivaldi before starting a batch. '}{' '}
+                Maxframe remembers your browser choice and yt-dlp reads its
+                cookies directly. No export is required. Keep any manually
+                selected cookies file private.
               </Text>
-              <HStack>
+              <HStack flexWrap="wrap">
+                {selected !== 'firefox' && (
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void changeCookies('firefox')}
+                  >
+                    Use Firefox
+                  </Button>
+                )}
+                {selected !== 'vivaldi' && (
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void changeCookies('vivaldi')}
+                  >
+                    Use Vivaldi
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   disabled={busy}
@@ -173,7 +203,7 @@ export function SettingsPage({
                 >
                   Choose cookies file
                 </Button>
-                {selected && (
+                {selected !== 'anonymous' && (
                   <Button
                     size="sm"
                     variant="outline"

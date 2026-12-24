@@ -55,7 +55,12 @@ export function createTauriApi(): Window['maxframeApi'] {
     cancelDownload: () => invokeCommand('cancel_download'),
     pickOutputFolder: () => invokeCommand('pick_output_folder'),
     youtubeCookies: (action) =>
-      invokeCommand<boolean>('youtube_cookies', { action }),
+      invokeCommand<'anonymous' | 'file' | 'vivaldi' | 'firefox'>(
+        'youtube_cookies',
+        {
+          action,
+        },
+      ),
     setDebugMode: (enabled) => invokeCommand('set_debug_mode', { enabled }),
     getDiagnostics: () => invokeCommand('get_diagnostics'),
     getLogPath: () => invokeCommand('get_log_path'),

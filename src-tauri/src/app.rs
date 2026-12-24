@@ -15,13 +15,14 @@ use tauri_plugin_opener::OpenerExt;
 use crate::{
     media::{self, Analysis, DownloadRequest, DownloadResult, MediaError},
     process::CANCELED,
-    tools::MediaTools,
+    tools::{CookieSource, MediaTools},
 };
 
 type DownloadGate = Arc<Mutex<Option<Arc<AtomicBool>>>>;
 
 struct AppState {
-    cookies: Mutex<Option<PathBuf>>,
+    cookies: Mutex<CookieSource>,
+    browser_setting: PathBuf,
     tools: MediaTools,
     log_path: PathBuf,
     debug: AtomicBool,
@@ -183,6 +184,24 @@ fn ping(payload: String) -> String {
     payload
 }
 
+fn choose_cookies(window: &WebviewWindow) -> Result<Option<PathBuf>, String> {
+    let Some(file) = window
+        .dialog()
+        .file()
+        .set_parent(window)
+        .set_title("Choose a private YouTube cookies file")
+        .add_filter("Netscape cookies", &["txt"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|_| "Invalid file")?;
+    if !media::valid_cookies(&path) {
+        return Err("Choose a writable Netscape cookies.txt file in Settings.".into());
+    }
+    Ok(Some(path))
+}
+
 #[tauri::command]
 async fn analyze_video_url(url: String, state: State<'_, AppState>) -> Result<Analysis, String> {
     let sequence = state.start_operation(&url);
@@ -264,34 +283,36 @@ async fn youtube_cookies(
     action: String,
     window: WebviewWindow,
     state: State<'_, AppState>,
-) -> Result<bool, String> {
+) -> Result<&'static str, String> {
     match action.as_str() {
         "choose" => {
-            let selected = run_blocking(move || {
-                window
-                    .dialog()
-                    .file()
-                    .set_parent(&window)
-                    .set_title("Choose a private YouTube cookies file")
-                    .add_filter("Netscape cookies", &["txt"])
-                    .blocking_pick_file()
-            })
-            .await?;
-            if let Some(file) = selected {
-                let path = file.into_path().map_err(|_| "Invalid file")?;
-                if !media::valid_cookies(&path) {
-                    return Err("Invalid cookies file".into());
-                }
-                *lock(&state.cookies) = Some(path);
+            let selected = run_blocking(move || choose_cookies(&window)).await??;
+            if let Some(path) = selected {
+                fs::write(&state.browser_setting, "file").map_err(|e| e.to_string())?;
+                *lock(&state.cookies) = CookieSource::File(path);
             }
         }
-        "clear" => *lock(&state.cookies) = None,
+        "firefox" | "vivaldi" | "clear" => {
+            let (name, source) = match action.as_str() {
+                "firefox" => ("firefox", CookieSource::Firefox),
+                "vivaldi" => ("vivaldi", CookieSource::Vivaldi),
+                _ => ("anonymous", CookieSource::Anonymous),
+            };
+            fs::write(&state.browser_setting, name).map_err(|e| e.to_string())?;
+            *lock(&state.cookies) = source;
+        }
         "status" => (),
         _ => return Err("Invalid action".into()),
     }
-    Ok(lock(&state.cookies)
-        .as_deref()
-        .is_some_and(media::valid_cookies))
+    if action != "status" {
+        *lock(&state.tools.analysis) = None;
+    }
+    Ok(match &*lock(&state.cookies) {
+        CookieSource::Vivaldi => "vivaldi",
+        CookieSource::Firefox => "firefox",
+        CookieSource::File(path) if media::valid_cookies(path) => "file",
+        _ => "anonymous",
+    })
 }
 
 #[tauri::command]
@@ -453,8 +474,19 @@ fn configure(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         fs::write(profile.join("app.pid"), std::process::id().to_string())?;
     }
     let tools = MediaTools::resolve(&handle.path().resource_dir()?).map_err(io::Error::other)?;
+    let browser_setting = profile.join("youtube-browser.txt");
+    let source = match fs::read_to_string(&browser_setting).as_deref() {
+        Ok("vivaldi") => CookieSource::Vivaldi,
+        Ok("firefox") => CookieSource::Firefox,
+        Ok("anonymous") => CookieSource::Anonymous,
+        _ => std::env::var_os("MAXFRAME_YOUTUBE_COOKIES")
+            .map(PathBuf::from)
+            .map(CookieSource::File)
+            .unwrap_or(CookieSource::Anonymous),
+    };
     app.manage(AppState {
-        cookies: Mutex::new(std::env::var_os("MAXFRAME_YOUTUBE_COOKIES").map(PathBuf::from)),
+        browser_setting,
+        cookies: Mutex::new(source),
         tools,
         log_path: profile.join("maxframe-debug.log"),
         debug: AtomicBool::new(false),

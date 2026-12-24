@@ -53,9 +53,9 @@ export async function enqueue(...urls: string[]) {
   await $('button[aria-label="Start queue"]').waitForEnabled();
 }
 
-export async function openHistory() {
+export async function openHistory(timeout = 15_000) {
   const history = await $('button*=History (');
-  await history.waitForDisplayed();
+  await history.waitForDisplayed({ timeout });
   if ((await history.getAttribute('aria-expanded')) !== 'true')
     await history.click();
 }
