@@ -1,8 +1,8 @@
 import type { AnalyzeVideoResult } from '../lib/analyzeVideoResultType.js';
 
 import { Button, Text, VStack } from '@chakra-ui/react';
-import { downloadSize } from '../lib/downloadSize.js';
 
+import { downloadSize } from '../lib/downloadSize.js';
 import { resolveBestDownload } from '../lib/resolveBestDownload.js';
 
 type DownloadBestButtonProps = {

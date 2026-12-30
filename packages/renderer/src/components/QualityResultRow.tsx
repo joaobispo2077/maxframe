@@ -3,8 +3,8 @@ import type { AnalyzeVideoResult } from '../lib/analyzeVideoResultType.js';
 import type { FocusEvent, KeyboardEvent } from 'react';
 
 import { Badge, Box, Button, HStack, Text } from '@chakra-ui/react';
-import { downloadSize } from '../lib/downloadSize.js';
 
+import { downloadSize } from '../lib/downloadSize.js';
 import {
   describeQualityAgainstBest,
   formatAudioBitrateKbps,
