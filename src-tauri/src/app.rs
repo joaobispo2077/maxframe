@@ -20,6 +20,13 @@ use crate::{
 
 type DownloadGate = Arc<Mutex<Option<Arc<AtomicBool>>>>;
 
+#[cfg(test)]
+mod tests;
+
+fn diagnostic_path(path: &str) -> String {
+    path.chars().take(500).collect()
+}
+
 struct AppState {
     cookies: Mutex<CookieSource>,
     browser_setting: PathBuf,
@@ -399,7 +406,7 @@ async fn get_diagnostics(
                 std::env::consts::ARCH
             },
             app_version,
-            path_env: std::env::var("PATH").unwrap_or_default(),
+            path_env: diagnostic_path(&std::env::var("PATH").unwrap_or_default()),
             last_error: snapshot.error,
             last_error_detail: snapshot.detail,
             last_submitted_url: snapshot.url,
