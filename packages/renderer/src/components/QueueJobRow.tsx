@@ -18,28 +18,62 @@ function primaryTitle(job: QueueJob): string {
   return job.analysis?.title ?? job.submittedUrl;
 }
 
-function QueueJobProgress({
-  progress,
-  isActive,
-}: {
-  progress: QueueJob['progress'];
-  isActive: boolean;
-}) {
-  const { stage, percent, speedLabel, etaLabel, sizeLabel } = progress;
-  const statsLine = [
-    speedLabel,
-    etaLabel && etaLabel !== 'done' && `ETA ${etaLabel}`,
-    sizeLabel,
-  ]
+function showsJobProgress(job: QueueJob): boolean {
+  return (
+    job.phase === 'download' ||
+    job.phase === 'post' ||
+    job.progress.stage !== 'waiting'
+  );
+}
+
+function jobStatsLine(job: QueueJob): string {
+  const eta =
+    job.progress.etaLabel && job.progress.etaLabel !== 'done'
+      ? `ETA ${job.progress.etaLabel}`
+      : '';
+  return [job.progress.speedLabel, eta, job.progress.sizeLabel]
     .filter(Boolean)
     .join(' · ');
-  const indeterminate =
-    stage === 'waiting' || (stage === 'merging' && percent <= 0);
+}
 
+function progressValue(job: QueueJob): number | undefined {
+  const waiting = job.progress.stage === 'waiting';
+  const mergingAtZero =
+    job.progress.stage === 'merging' && job.progress.percent <= 0;
+  if (waiting || mergingAtZero) return undefined;
+  return job.progress.percent;
+}
+
+function progressPercentLabel(job: QueueJob): string {
+  if (job.progress.stage === 'waiting') return '0%';
+  return `${job.progress.percent.toFixed(0)}%`;
+}
+
+function rowChrome(isActive: boolean): {
+  bg: string;
+  borderLeftWidth: string;
+  borderLeftColor: string;
+} {
+  if (isActive) {
+    return {
+      bg: 'queue.rowActive',
+      borderLeftWidth: '3px',
+      borderLeftColor: 'queue.rail',
+    };
+  }
+  return {
+    bg: 'queue.panel',
+    borderLeftWidth: '1px',
+    borderLeftColor: 'border',
+  };
+}
+
+function JobProgress({ job, isActive }: { job: QueueJob; isActive: boolean }) {
+  if (!showsJobProgress(job)) return null;
   return (
     <VStack gap={1} align="stretch">
       <Progress.Root
-        value={indeterminate ? undefined : percent}
+        value={progressValue(job)}
         max={100}
         size="sm"
         colorPalette={isActive ? 'cyan' : 'gray'}
@@ -50,13 +84,58 @@ function QueueJobProgress({
       </Progress.Root>
       <HStack justify="space-between" gap={2}>
         <Text fontSize="xs" color="fg.muted" aria-live="polite">
-          {statsLine || '\u00a0'}
+          {jobStatsLine(job) || '\u00a0'}
         </Text>
         <Text textStyle="queueNumeric" fontWeight="medium" color="fg">
-          {stage === 'waiting' ? '0%' : `${percent.toFixed(0)}%`}
+          {progressPercentLabel(job)}
         </Text>
       </HStack>
     </VStack>
+  );
+}
+
+function JobActions({
+  job,
+  disableMoveUp,
+  disableMoveDown,
+  onMoveUp,
+  onMoveDown,
+  onRemove,
+}: Omit<QueueJobRowProps, 'isActive'>) {
+  return (
+    <HStack gap={2} justify="flex-end" flexWrap="wrap">
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        aria-label="Move up in queue"
+        disabled={disableMoveUp}
+        onClick={onMoveUp}
+      >
+        Up
+      </Button>
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        aria-label="Move down in queue"
+        disabled={disableMoveDown}
+        onClick={onMoveDown}
+      >
+        Down
+      </Button>
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        colorPalette="red"
+        aria-label="Remove from queue"
+        data-testid={`queue-remove-${job.id}`}
+        onClick={onRemove}
+      >
+        Remove
+      </Button>
+    </HStack>
   );
 }
 
@@ -70,21 +149,18 @@ export function QueueJobRow({
   onRemove,
 }: QueueJobRowProps) {
   const title = primaryTitle(job);
-  const showProgress =
-    job.phase === 'download' ||
-    job.phase === 'post' ||
-    job.progress.stage !== 'waiting';
+  const chrome = rowChrome(isActive);
 
   return (
     <Box
       data-testid={`queue-job-${job.id}`}
       p={3}
       borderRadius="md"
-      bg={isActive ? 'queue.rowActive' : 'queue.panel'}
+      bg={chrome.bg}
       borderWidth="1px"
       borderColor="border"
-      borderLeftWidth={isActive ? '3px' : '1px'}
-      borderLeftColor={isActive ? 'queue.rail' : 'border'}
+      borderLeftWidth={chrome.borderLeftWidth}
+      borderLeftColor={chrome.borderLeftColor}
     >
       <VStack gap={2} align="stretch">
         <HStack justify="space-between" gap={3} align="flex-start">
@@ -99,43 +175,16 @@ export function QueueJobRow({
           <QueuePhaseBadge job={job} />
         </HStack>
 
-        {showProgress ? (
-          <QueueJobProgress progress={job.progress} isActive={isActive} />
-        ) : null}
+        <JobProgress job={job} isActive={isActive} />
 
-        <HStack gap={2} justify="flex-end" flexWrap="wrap">
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            aria-label="Move up in queue"
-            disabled={disableMoveUp}
-            onClick={onMoveUp}
-          >
-            Up
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            aria-label="Move down in queue"
-            disabled={disableMoveDown}
-            onClick={onMoveDown}
-          >
-            Down
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            colorPalette="red"
-            aria-label="Remove from queue"
-            data-testid={`queue-remove-${job.id}`}
-            onClick={onRemove}
-          >
-            Remove
-          </Button>
-        </HStack>
+        <JobActions
+          job={job}
+          disableMoveUp={disableMoveUp}
+          disableMoveDown={disableMoveDown}
+          onMoveUp={onMoveUp}
+          onMoveDown={onMoveDown}
+          onRemove={onRemove}
+        />
       </VStack>
     </Box>
   );

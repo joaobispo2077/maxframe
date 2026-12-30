@@ -4,6 +4,7 @@ mod app;
 mod media;
 mod process;
 mod tools;
+mod updater;
 
 fn main() {
     if std::env::args_os().any(|arg| arg == "--verify-bundled-media") {

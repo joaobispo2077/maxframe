@@ -6,7 +6,12 @@ import {
   enqueueJobs,
   summarizeQueue,
 } from '@src/domain/download-queue/model.js';
-import { render as rtlRender, screen, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render as rtlRender,
+  screen,
+  within,
+} from '@testing-library/react';
 import { DownloadQueuePanel } from '@ui/components/DownloadQueuePanel';
 import { maxframeSystem } from '@ui/theme/maxframeTheme';
 import { describe, expect, it, vi } from 'vitest';
@@ -37,7 +42,11 @@ describe('DownloadQueuePanel', () => {
     expect(
       screen.getByRole('heading', { name: /download queue/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/No active queue items/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Queue is empty. Paste links on Analyze and choose Add to queue.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /start queue/i })).toBeDisabled();
   });
 
@@ -61,7 +70,9 @@ describe('DownloadQueuePanel', () => {
     );
 
     expect(
-      screen.queryByText(/No active queue items/i),
+      screen.queryByText(
+        'Queue is empty. Paste links on Analyze and choose Add to queue.',
+      ),
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /start queue/i })).toBeEnabled();
     expect(

@@ -41,11 +41,6 @@ export function QueueView({ queue, runner }: QueueViewProps) {
         >
           Add failed links back to queue ({failed.length})
         </Button>
-      ) : !hasJobs ? (
-        <Text fontSize="sm" color="fg.muted">
-          No URLs in the queue yet. Paste links on the Analyze tab and choose
-          Add to queue.
-        </Text>
       ) : null}
       <DownloadQueuePanel
         model={queue.model}

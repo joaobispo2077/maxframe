@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "test:unit": "vitest run",
     "test:unit:coverage": "vitest run --coverage --coverage.reporter=json-summary --coverage.reporter=cobertura",
-    "test:unit:watch": "vitest"
+    "test:unit:watch": "vitest",
+    "typecheck": "tsc -b --pretty false"
   },
   "dependencies": {
     "@chakra-ui/react": "^3.35.0",

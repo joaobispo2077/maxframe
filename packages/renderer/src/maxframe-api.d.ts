@@ -1,3 +1,5 @@
+import type { YtdlpUpdateView } from '@src/domain/ytdlp/ytdlpUpdateView.js';
+
 type TitleBarInset = {
   height: number;
   padLeft: number;
@@ -81,19 +83,26 @@ type MaxframeApi = {
   ) => () => void;
   cancelDownload: () => Promise<{ canceled: boolean }>;
   pickOutputFolder: () => Promise<PickOutputFolderResult>;
-  youtubeCookies?: (
-    action: 'status' | 'choose' | 'clear' | 'vivaldi' | 'firefox',
-  ) => Promise<'anonymous' | 'file' | 'vivaldi' | 'firefox'>;
   setDebugMode: (on: boolean) => Promise<void>;
   getDiagnostics: () => Promise<DiagnosticsReport>;
   getLogPath: () => Promise<string>;
   showItemInFolder: (filePath: string) => Promise<void>;
+  youtubeCookies?: (
+    action: 'status' | 'choose' | 'clear' | 'vivaldi' | 'firefox',
+  ) => Promise<'anonymous' | 'file' | 'vivaldi' | 'firefox'>;
   windowControls?: {
     minimize: () => Promise<void>;
     toggleMaximize: () => Promise<void>;
     close: () => Promise<void>;
     startDragging: () => Promise<void>;
   };
+  getYtdlpUpdateStatus?: () => Promise<YtdlpUpdateView>;
+  subscribeYtdlpUpdate?: (
+    listener: (view: YtdlpUpdateView) => void,
+  ) => () => void;
+  startYtdlpUpdate?: () => Promise<YtdlpUpdateView>;
+  dismissYtdlpUpdate?: () => Promise<YtdlpUpdateView>;
+  checkYtdlpUpdate?: () => Promise<YtdlpUpdateView>;
 };
 
 declare global {

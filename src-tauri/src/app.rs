@@ -23,11 +23,8 @@ type DownloadGate = Arc<Mutex<Option<Arc<AtomicBool>>>>;
 #[cfg(test)]
 mod tests;
 
-fn diagnostic_path(path: &str) -> String {
-    path.chars().take(500).collect()
-}
-
 struct AppState {
+    updater: Arc<crate::updater::Updater>,
     cookies: Mutex<CookieSource>,
     browser_setting: PathBuf,
     tools: MediaTools,
@@ -46,6 +43,13 @@ struct DiagnosticState {
 }
 
 impl AppState {
+    fn media_tools(&self) -> MediaTools {
+        let mut tools = self.tools.clone();
+        tools.ytdlp = self.updater.active();
+        tools.cookies = lock(&self.cookies).clone();
+        tools
+    }
+
     fn start_operation(&self, url: &str) -> u64 {
         let mut current = lock(&self.diagnostics);
         current.sequence += 1;
@@ -214,8 +218,7 @@ async fn analyze_video_url(url: String, state: State<'_, AppState>) -> Result<An
     let sequence = state.start_operation(&url);
     let (input, video_id) =
         media::input_url(&url).map_err(|error| state.report_error(sequence, error.into()))?;
-    let mut tools = state.tools.clone();
-    tools.cookies = lock(&state.cookies).clone();
+    let tools = state.media_tools();
     run_blocking(move || media::analyze(&tools, url, &input, video_id))
         .await?
         .map_err(|error| state.report_error(sequence, error))
@@ -231,8 +234,7 @@ async fn download_video(
     let sequence = state.start_operation(&request.url);
     let (input, _) = media::input_url(&request.url)
         .map_err(|error| state.report_error(sequence, error.into()))?;
-    let mut tools = state.tools.clone();
-    tools.cookies = lock(&state.cookies).clone();
+    let tools = state.media_tools();
     run_blocking(move || -> Result<_, MediaError> {
         let file_path = output_path(&request, &window)?;
         media::download(
@@ -386,7 +388,7 @@ async fn get_diagnostics(
     state: State<'_, AppState>,
 ) -> Result<Diagnostics, String> {
     let snapshot = lock(&state.diagnostics).clone();
-    let tools = state.tools.clone();
+    let tools = state.media_tools();
     let app_version = app.package_info().version.to_string();
     run_blocking(move || {
         let version = tools.ytdlp.version("--version").ok();
@@ -406,7 +408,7 @@ async fn get_diagnostics(
                 std::env::consts::ARCH
             },
             app_version,
-            path_env: diagnostic_path(&std::env::var("PATH").unwrap_or_default()),
+            path_env: "(omitted)".into(),
             last_error: snapshot.error,
             last_error_detail: snapshot.detail,
             last_submitted_url: snapshot.url,
@@ -443,6 +445,28 @@ fn close_window(window: WebviewWindow) -> Result<(), String> {
 #[tauri::command]
 fn start_dragging(window: WebviewWindow) -> Result<(), String> {
     window.start_dragging().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn ytdlp_update(
+    action: crate::updater::Action,
+    state: State<'_, AppState>,
+) -> Result<crate::updater::View, String> {
+    let updater = Arc::clone(&state.updater);
+    let analysis = Arc::clone(&state.tools.analysis);
+    let reservation = if matches!(action, crate::updater::Action::Install) {
+        Some(state.reserve_download()?)
+    } else {
+        None
+    };
+    run_blocking(move || {
+        let view = updater.run(action);
+        if reservation.is_some() {
+            *lock(&analysis) = None;
+        }
+        view
+    })
+    .await
 }
 
 async fn run_blocking<T: Send + 'static>(
@@ -492,6 +516,7 @@ fn configure(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             .unwrap_or(CookieSource::Anonymous),
     };
     app.manage(AppState {
+        updater: Arc::new(crate::updater::Updater::new(&profile, tools.ytdlp.clone())),
         browser_setting,
         cookies: Mutex::new(source),
         tools,
@@ -534,6 +559,7 @@ pub(crate) fn run() {
         .setup(configure)
         .invoke_handler(tauri::generate_handler![
             get_initial_state,
+            ytdlp_update,
             ping,
             analyze_video_url,
             download_video,

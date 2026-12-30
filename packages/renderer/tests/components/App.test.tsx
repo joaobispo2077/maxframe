@@ -8,6 +8,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import App from '@ui/App';
+import { GENERIC_DOWNLOAD_ERROR_MESSAGE } from '@ui/lib/userFacingErrors';
 import { maxframeSystem } from '@ui/theme/maxframeTheme';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -54,11 +55,11 @@ describe('App', () => {
     render(<App />);
 
     expect(
-      screen.getByText('Pick a video, compare quality options, then download.'),
+      screen.getByText('Paste a link, pick a quality, download.'),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'One URL per line. Analyze quality previews the first URL. Add to queue sends every URL to the Queue tab.',
+        'One link per line. Check quality looks at the first link. Add to queue sends all of them to the Queue.',
       ),
     ).toBeInTheDocument();
   });
@@ -124,13 +125,19 @@ describe('App', () => {
     window.maxframeApi.analyzeVideoUrl = analyzeVideoUrl;
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: {
         value:
           'https://www.youtube.com/watch?v=firstonly\nhttps://youtu.be/secondline',
       },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    expect(
+      screen.getByRole('button', { name: 'Check first link' }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole('button', { name: 'Add 2 to queue' }),
+    ).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Check first link' }));
 
     await waitFor(() => {
       expect(analyzeVideoUrl).toHaveBeenCalledWith(
@@ -139,20 +146,22 @@ describe('App', () => {
     });
   });
 
-  it('clears Video URLs after Add to queue and shows queue rows', () => {
+  it('clears YouTube links after Add to queue and shows queue rows', () => {
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: {
         value: 'https://www.youtube.com/watch?v=aaa\nhttps://youtu.be/bbb',
       },
     });
-    fireEvent.click(screen.getByRole('button', { name: /add to queue/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add 2 to queue' }));
     expect(
-      (screen.getByLabelText('Video URLs') as HTMLTextAreaElement).value,
+      (screen.getByLabelText('YouTube links') as HTMLTextAreaElement).value,
     ).toBe('');
     fireEvent.click(screen.getByRole('tab', { name: 'Queue' }));
     expect(
-      screen.queryByText(/No active queue items/i),
+      screen.queryByText(
+        'Queue is empty. Paste links on Analyze and choose Add to queue.',
+      ),
     ).not.toBeInTheDocument();
   });
 
@@ -196,7 +205,7 @@ describe('App', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Analyze' }));
     expect(
-      screen.getByRole('button', { name: /analyze quality/i }),
+      screen.getByRole('button', { name: /check quality/i }),
     ).toBeInTheDocument();
   });
 
@@ -231,10 +240,10 @@ describe('App', () => {
     window.maxframeApi.analyzeVideoUrl = analyzeVideoUrl;
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check quality' }));
 
     await waitFor(() => {
       expect(analyzeVideoUrl).toHaveBeenCalledWith(
@@ -244,7 +253,7 @@ describe('App', () => {
 
     expect(screen.getByText('Video ID: dQw4w9WgXcQ')).toBeInTheDocument();
     expect(
-      screen.getByText('Best raw quality: 1080p60 @ 60fps (mp4)'),
+      screen.getByText('Best video: 1080p60 @ 60fps (mp4)'),
     ).toBeInTheDocument();
   });
 
@@ -259,10 +268,10 @@ describe('App', () => {
     window.maxframeApi.analyzeVideoUrl = analyzeVideoUrl;
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: { value: 'https://www.youtube.com/watch?v=bad' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check quality' }));
 
     await waitFor(() => {
       expect(analyzeVideoUrl).toHaveBeenCalled();
@@ -270,7 +279,7 @@ describe('App', () => {
 
     expect(
       screen.getByText(
-        'Video ID could not be parsed from this URL; confirm the link uses a standard watch, shorts, embed, or youtu.be shape.',
+        "Couldn't read a video ID from this link. Use a youtube.com/watch, /shorts, /embed, or youtu.be link.",
       ),
     ).toBeInTheDocument();
   });
@@ -278,8 +287,19 @@ describe('App', () => {
   it('disables analyze until a URL is entered', () => {
     render(<App />);
     expect(
-      screen.getByRole('button', { name: 'Analyze quality' }),
+      screen.getByRole('button', { name: 'Check quality' }),
     ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Add 0 to queue' }),
+    ).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
+      target: { value: 'https://www.youtube.com/watch?v=one' },
+    });
+    expect(screen.getByRole('button', { name: 'Check quality' })).toBeEnabled();
+    expect(
+      screen.getByRole('button', { name: 'Add 1 to queue' }),
+    ).toBeEnabled();
   });
 
   it('shows loading label while analyzing', async () => {
@@ -291,12 +311,12 @@ describe('App', () => {
     window.maxframeApi.analyzeVideoUrl = analyzeVideoUrl;
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check quality' }));
 
-    expect(screen.getByRole('button', { name: 'Analyzing...' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Checking…' })).toBeDisabled();
 
     resolveAnalysis({
       ...EXTRA_FIELDS,
@@ -308,7 +328,7 @@ describe('App', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('button', { name: 'Analyze quality' }),
+        screen.getByRole('button', { name: 'Check quality' }),
       ).toBeInTheDocument();
     });
   });
@@ -318,34 +338,14 @@ describe('App', () => {
     window.maxframeApi.analyzeVideoUrl = analyzeVideoUrl;
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Unknown error');
-    });
-  });
-
-  it('shows the yt-dlp upgrade prompt when analyze reports an outdated extractor', async () => {
-    const { YTDLP_OUTDATED_USER_MESSAGE } = await import(
-      '@src/domain/ytdlp/YtdlpOutdatedPolicy'
-    );
-    const analyzeVideoUrl = vi
-      .fn()
-      .mockRejectedValue(new Error(YTDLP_OUTDATED_USER_MESSAGE));
-    window.maxframeApi.analyzeVideoUrl = analyzeVideoUrl;
-
-    render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
-      target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check quality' }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
-        YTDLP_OUTDATED_USER_MESSAGE,
+        "Couldn't load this video's details. Check the link and your connection, then try again.",
       );
     });
   });
@@ -361,10 +361,10 @@ describe('App', () => {
     window.maxframeApi.analyzeVideoUrl = analyzeVideoUrl;
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check quality' }));
 
     await waitFor(() => {
       expect(
@@ -406,10 +406,10 @@ describe('App', () => {
     window.maxframeApi.analyzeVideoUrl = analyzeVideoUrl;
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check quality' }));
 
     await waitFor(() => {
       expect(
@@ -417,7 +417,11 @@ describe('App', () => {
       ).toBeInTheDocument();
     });
     expect(screen.getByText('What this list shows')).toBeInTheDocument();
-    expect(screen.getByText(/Qualities are whatever/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'These are the qualities yt-dlp found for this link. The top pick has the highest resolution, then frame rate, then bitrate. YouTube may offer other options in other apps.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('lists multiple quality rows', async () => {
@@ -461,10 +465,10 @@ describe('App', () => {
     window.maxframeApi.analyzeVideoUrl = analyzeVideoUrl;
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check quality' }));
 
     await waitFor(() => {
       expect(screen.getByText('720p @ 30fps')).toBeInTheDocument();
@@ -507,10 +511,10 @@ describe('App', () => {
     window.maxframeApi.downloadVideo = downloadVideo;
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check quality' }));
 
     await waitFor(() => {
       expect(screen.getByText('1080p @ 30fps')).toBeInTheDocument();
@@ -531,6 +535,27 @@ describe('App', () => {
     expect(
       screen.getByText('Saved to C:\\Videos\\out.mp4'),
     ).toBeInTheDocument();
+  });
+
+  it('shows a neutral playlist notice when the link has list=', () => {
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
+      target: {
+        value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ',
+      },
+    });
+
+    const notice = screen.getByTestId('playlist-notice');
+    expect(notice).toHaveTextContent(
+      'Playlist link. Only this video will be downloaded.',
+    );
+    expect(notice).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
+      target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+    });
+    expect(screen.queryByTestId('playlist-notice')).not.toBeInTheDocument();
   });
 
   it('keeps analyze results when download fails', async () => {
@@ -561,17 +586,33 @@ describe('App', () => {
         },
       ],
     });
+    const rawLog = 'Could not run "ffmpeg".';
     const downloadVideo = vi
       .fn()
-      .mockRejectedValue(new Error('Could not run "ffmpeg".'));
+      .mockRejectedValueOnce(new Error(rawLog))
+      .mockResolvedValueOnce({ outputPath: 'C:\\Videos\\out.mp4' });
     window.maxframeApi.analyzeVideoUrl = analyzeVideoUrl;
     window.maxframeApi.downloadVideo = downloadVideo;
+    window.maxframeApi.getDiagnostics = vi.fn().mockResolvedValue({
+      ytdlpPath: 'C:\\Users\\Joao\\yt-dlp.exe',
+      ytdlpFound: true,
+      ffmpegPath: 'ffmpeg',
+      ffmpegFound: false,
+      platform: 'win32',
+      arch: 'x64',
+      appVersion: '1.8.1',
+      pathEnv: 'C:\\Users\\Joao\\bin;C:\\Windows',
+      lastError: rawLog,
+      lastErrorDetail: undefined,
+      lastSubmittedUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      ytdlpVersion: '2026.08.19',
+    });
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check quality' }));
 
     await waitFor(() => {
       expect(screen.getByText('1080p @ 30fps')).toBeInTheDocument();
@@ -580,8 +621,41 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Download' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Could not run');
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        GENERIC_DOWNLOAD_ERROR_MESSAGE,
+      );
     });
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Could not run');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(
+      'Error invoking remote method',
+    );
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByText(rawLog)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Your Windows user name and PATH are left out of this report.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Joao/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Update yt-dlp' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Saved to C:\\Videos\\out.mp4'),
+      ).toBeInTheDocument();
+    });
+    expect(downloadVideo).toHaveBeenCalledTimes(2);
+    expect(downloadVideo.mock.calls[1]?.[0]).toEqual(
+      expect.objectContaining({
+        url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        formatId: '137',
+        hasAudio: false,
+      }),
+    );
 
     expect(screen.getByText('Video ID: dQw4w9WgXcQ')).toBeInTheDocument();
   });
@@ -621,10 +695,10 @@ describe('App', () => {
     window.maxframeApi.downloadVideo = downloadVideo;
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check quality' }));
 
     await waitFor(() => {
       expect(screen.getByText('1080p @ 30fps')).toBeInTheDocument();
@@ -702,10 +776,10 @@ describe('App', () => {
     window.maxframeApi.analyzeVideoUrl = analyzeVideoUrl;
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check quality' }));
 
     await waitFor(() => {
       expect(screen.getByText('1440p @ 60fps')).toBeInTheDocument();
@@ -752,10 +826,10 @@ describe('App', () => {
     window.maxframeApi.downloadVideo = downloadVideo;
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check quality' }));
 
     await waitFor(() => {
       expect(screen.getByText('1080p @ 30fps')).toBeInTheDocument();
@@ -813,10 +887,10 @@ describe('App', () => {
     window.maxframeApi.downloadVideo = downloadVideo;
 
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Video URLs'), {
+    fireEvent.change(screen.getByLabelText('YouTube links'), {
       target: { value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze quality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check quality' }));
     await waitFor(() => {
       expect(screen.getByText('1080p @ 30fps')).toBeInTheDocument();
     });

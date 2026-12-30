@@ -32,9 +32,7 @@ describe('Core Windows desktop cases', () => {
   it('UI-02 analyzes a controlled media URL using the Rust bridge', async () => {
     await analyze(quick);
     await expect(qualityResults()).toBeDisplayed();
-    await expect($('body')).toHaveText(
-      expect.stringContaining('Best raw quality:'),
-    );
+    await expect($('body')).toHaveText(expect.stringContaining('Best video:'));
   });
 
   it('UI-05 shows real download progress and saves decodable media', async () => {

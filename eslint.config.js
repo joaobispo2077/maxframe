@@ -17,6 +17,7 @@ export default defineConfig([
       '**/.cursor/**',
       '**/.stryker-tmp/**',
       'coverage/**',
+      'reports/**',
       'cypress/screenshots/**',
       'cypress/videos/**',
       '**/*.{js,mjs,cjs}',

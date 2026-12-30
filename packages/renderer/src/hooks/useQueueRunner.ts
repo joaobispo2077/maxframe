@@ -4,6 +4,7 @@ import type { QueueJob, QueueModel } from '@src/domain/download-queue/model.js';
 import { useCallback, useEffect, useRef, useState, type Dispatch } from 'react';
 
 import { selectNextAction } from '@src/domain/download-queue/model.js';
+import { isDownloadCanceled } from '@src/domain/errors/ipcErrorMessage.js';
 import { parseYtdlpProgressLine } from '@src/domain/progress/parseYtdlpProgressLine.js';
 
 import {
@@ -13,6 +14,7 @@ import {
 } from '../lib/appPreferences.js';
 import { buildSuggestedFileName } from '../lib/buildSuggestedFileName.js';
 import { resolveBestDownload } from '../lib/resolveBestDownload.js';
+import { userFacingDownloadError } from '../lib/userFacingErrors.js';
 
 type UseQueueRunnerOptions = {
   model: QueueModel;
@@ -115,7 +117,7 @@ export function useQueueRunner({
           type: 'failJob',
           jobId,
           status: 'No output folder',
-          detail: 'Pick an output folder before starting the queue',
+          detail: 'Choose a save folder before you start the queue.',
         });
         return;
       }
@@ -154,7 +156,7 @@ export function useQueueRunner({
       } catch (caught) {
         const msg =
           caught instanceof Error ? caught.message : 'Download failed';
-        if (msg === 'Download canceled.' || stopRequestedRef.current) {
+        if (isDownloadCanceled(msg) || stopRequestedRef.current) {
           dispatch({ type: 'cancelJob', jobId });
         } else if (pauseIfLocked(msg)) {
           dispatch({ type: 'setDownloadStarted', jobId, started: false });
@@ -163,7 +165,7 @@ export function useQueueRunner({
             type: 'failJob',
             jobId,
             status: 'Download failed',
-            detail: msg,
+            detail: userFacingDownloadError(msg),
           });
         }
       } finally {

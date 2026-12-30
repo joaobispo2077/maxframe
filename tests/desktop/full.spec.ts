@@ -20,9 +20,8 @@ import {
   tab,
   unavailable,
 } from './app.js';
-import { respondToDialog } from './windows-dialog.js';
-
 import { launchApp } from './webview.mjs';
+import { respondToDialog } from './windows-dialog.js';
 
 describe('Additional Windows release cases', () => {
   beforeEach(async () => resetApp());
@@ -71,7 +70,7 @@ describe('Additional Windows release cases', () => {
       { timeout: 15_000 },
     );
     await stop().click();
-    await expect($('span=Cancelled')).toBeDisplayed();
+    await expect($('span=Canceled')).toBeDisplayed();
   });
 
   it('UI-09 restores output preferences when reopening the app', async () => {
@@ -131,7 +130,7 @@ describe('Additional Windows release cases', () => {
     await tab('Analyze');
     await analyze('https://example.invalid/diagnostics-off');
     await expect($('[role="alert"]')).toHaveText(
-      'Only YouTube URLs are supported.',
+      expect.stringContaining("Couldn't load this video's details"),
     );
     await expect($('button=Copy report')).not.toBeDisplayed();
   });
@@ -141,7 +140,7 @@ describe('Additional Windows release cases', () => {
     await browser.keys('Tab');
     await expect($('#output-format')).toBeFocused();
     await browser.keys('Tab');
-    await expect($('button=Analyze quality')).toBeFocused();
+    await expect($('[data-testid="check-quality-button"]')).toBeFocused();
     await browser.keys('Enter');
     await expect(qualityResults()).toBeDisplayed();
   });

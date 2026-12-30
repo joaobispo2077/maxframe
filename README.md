@@ -12,7 +12,7 @@ For Firefox, open Settings → YouTube sign-in → Use Firefox. Maxframe saves t
 
 For Vivaldi, select Settings → YouTube sign-in → Use Vivaldi. Close Vivaldi completely before analyzing or downloading and keep it closed for the whole queue. Maxframe saves the browser preference and asks yt-dlp to read the local session directly for YouTube. No manual export is needed. Select Use anonymous access to turn this off.
 
-Open Settings → YouTube sign-in and choose Firefox or Vivaldi. Maxframe saves the browser choice and lets yt-dlp read cookies locally. Close Vivaldi before downloading. You can also choose a private Netscape cookies file for the current session or switch back to anonymous access.
+To use a file instead, choose a private Netscape cookies file in Settings. That choice lasts for the current session.
 
 Maxframe tries anonymous access when the optional cookie path is empty, relative, missing, or points to a directory. Public videos can work without any configuration. YouTube may still require sign-in.
 
@@ -26,6 +26,8 @@ Use Node.js 24.10 or newer, the Windows Rust MSVC toolchain, Visual Studio C++ B
 npm ci
 npm start
 ```
+
+On launch Maxframe checks the official yt-dlp GitHub release for the bundled Windows tool. Choose **Update yt-dlp** to download the executable and verify its SHA-256 checksum before activation. An explicit YT_DLP_PATH overrides managed updates. The portable app stores updates in MaxframeData.
 
 Both `npm start` and `npm run dev` launch the Tauri window and stage yt-dlp and FFmpeg automatically. If Windows defaults to GNU Rust, install the MSVC toolchain with `rustup toolchain install stable-x86_64-pc-windows-msvc`. The launcher selects it for Maxframe only.
 

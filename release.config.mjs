@@ -1,11 +1,38 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { prepare as assertReleaseTipBeforeTag } from './scripts/ci/assert-release-tip-before-tag.mjs';
 
 const releaseAssetsDir = join(process.cwd(), 'release-assets');
 // Matches both the NSIS installer (*-win-x64.exe) and the portable (*-portable-win-x64.exe).
 const hasWindowsInstallerInWorkspace =
   existsSync(releaseAssetsDir) &&
   readdirSync(releaseAssetsDir).some((f) => /-win-x64\.exe$/i.test(f));
+
+/**
+ * When docs/patch-notes/<version>.md exists, append it to the generated notes.
+ * semantic-release joins generateNotes results, so the conventional notes stay
+ * and the hotfix patch notes ship in the GitHub release and CHANGELOG.
+ */
+const appendVersionPatchNotes = {
+  async generateNotes(_pluginConfig, context) {
+    const version = context.nextRelease?.version;
+    if (!version) {
+      return undefined;
+    }
+    const patchNotesPath = join(
+      process.cwd(),
+      'docs',
+      'patch-notes',
+      `${version}.md`,
+    );
+    if (!existsSync(patchNotesPath)) {
+      return undefined;
+    }
+    const patchNotes = readFileSync(patchNotesPath, 'utf8').trim();
+    return patchNotes || undefined;
+  },
+};
 
 /** @type {import('semantic-release').Options} */
 export default {
@@ -24,6 +51,7 @@ export default {
         },
       },
     ],
+    appendVersionPatchNotes,
     '@semantic-release/changelog',
     hasWindowsInstallerInWorkspace
       ? [
@@ -60,5 +88,6 @@ export default {
           'chore(release): ${nextRelease.version} \n\n${nextRelease.notes}',
       },
     ],
+    { prepare: assertReleaseTipBeforeTag },
   ],
 };

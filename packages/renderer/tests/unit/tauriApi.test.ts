@@ -19,6 +19,28 @@ describe('Tauri renderer API', () => {
     vi.resetAllMocks();
   });
 
+  it('checks once across remounts and routes update actions through Rust', async () => {
+    const api = createTauriApi();
+    const first = vi.fn();
+    const second = vi.fn();
+    vi.mocked(invoke).mockResolvedValue({ phase: 'idle' });
+    api.subscribeYtdlpUpdate!(first)();
+    api.subscribeYtdlpUpdate!(second);
+    await vi.waitFor(() =>
+      expect(second).toHaveBeenCalledWith({ phase: 'idle' }),
+    );
+    expect(first).not.toHaveBeenCalled();
+    await api.getYtdlpUpdateStatus!();
+    await api.startYtdlpUpdate!();
+    await api.dismissYtdlpUpdate!();
+    expect(vi.mocked(invoke).mock.calls).toEqual(
+      ['check', 'status', 'install', 'dismiss'].map((action) => [
+        'ytdlp_update',
+        { action },
+      ]),
+    );
+  });
+
   it('registers progress before invoking a download and removes unsubscribed callbacks', async () => {
     let registerProgress = () => {};
     const subscription = new Promise<UnlistenFn>((resolve) => {

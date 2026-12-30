@@ -36,6 +36,7 @@ export function DownloadBestButton({
         {audio && ' · MP3 size varies after conversion'}
       </Text>
       <Button
+        data-testid="download-button"
         type="button"
         colorPalette="purple"
         variant="solid"

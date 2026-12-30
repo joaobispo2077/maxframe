@@ -1,3 +1,5 @@
+import type { YtdlpCopySource } from '@src/domain/ytdlp/ytdlpUpdateView.js';
+
 import { useEffect, useState } from 'react';
 
 import {
@@ -11,37 +13,55 @@ import {
   Text,
   VStack,
 } from '@chakra-ui/react';
+import {
+  YTDLP_CHECK_NOW_BUTTON,
+  YTDLP_LAUNCH_DISCLOSURE,
+  YTDLP_SETTINGS_VERSION_LABEL,
+  ytdlpSourceLabel,
+} from '@src/domain/ytdlp/ytdlpUpdateCopy.js';
+import { YTDLP_LAUNCH_CHECK_DISCLOSURE } from '@src/domain/ytdlp/ytdlpUpdatePolicy.js';
 
 import { PanelCard } from '../components/PanelCard.js';
 import {
   getDebugModePreference,
-  getLastOutputFolder,
   setDebugModePreference,
+  getLastOutputFolder,
   setDefaultOutputMode,
   type OutputMode,
 } from '../lib/appPreferences.js';
 
 type SettingsPageProps = {
+  onDebugModeChange?: (enabled: boolean) => void;
   onBack?: () => void;
   embedded?: boolean;
   defaultOutputMode?: OutputMode;
   onDefaultOutputModeChange?: (mode: OutputMode) => void;
-  onDebugModeChange?: (enabled: boolean) => void;
+  ytdlpVersion?: string;
+  ytdlpSource?: YtdlpCopySource;
+  showYtdlpDisclosure?: boolean;
+  showYtdlpCheckNow?: boolean;
+  onCheckYtdlpNow?: () => void;
 };
 
 /**
  * App preferences shell (paths, behavior). Filled in as settings are implemented.
  */
 export function SettingsPage({
+  onDebugModeChange,
   onBack,
   embedded = false,
   defaultOutputMode = 'mp4',
   onDefaultOutputModeChange,
-  onDebugModeChange,
+  ytdlpVersion,
+  ytdlpSource,
+  showYtdlpDisclosure,
+  showYtdlpCheckNow = false,
+  onCheckYtdlpNow,
 }: SettingsPageProps) {
   const [debugMode, setDebugModeState] = useState(getDebugModePreference);
   const [logPath, setLogPath] = useState<string | null>(null);
   const lastOutputFolder = getLastOutputFolder();
+
   useEffect(() => {
     void window.maxframeApi.getLogPath().then(setLogPath);
   }, []);
@@ -71,17 +91,7 @@ export function SettingsPage({
         <Heading size="lg" letterSpacing="tight">
           Settings
         </Heading>
-        {!embedded && onBack ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            colorPalette="purple"
-            onClick={onBack}
-          >
-            Back to home
-          </Button>
-        ) : null}
+        <SettingsBackButton embedded={embedded} onBack={onBack} />
       </HStack>
 
       <Box borderTopWidth="1px" borderColor="border" pt={4}>
@@ -102,8 +112,8 @@ export function SettingsPage({
                 borderColor="border"
                 fontSize="sm"
               >
-                <option value="mp4">MP4 (best video)</option>
-                <option value="mp3">MP3 (best audio)</option>
+                <option value="mp4">MP4 video</option>
+                <option value="mp3">MP3 audio only</option>
               </NativeSelect.Field>
               <NativeSelect.Indicator />
             </NativeSelect.Root>
@@ -112,13 +122,27 @@ export function SettingsPage({
             </Field.HelperText>
           </Field.Root>
 
+          <YtdlpVersionSetting
+            version={ytdlpVersion}
+            source={ytdlpSource}
+            showDisclosure={launchDisclosureVisible(showYtdlpDisclosure)}
+            showCheckNow={showYtdlpCheckNow}
+            onCheckNow={onCheckYtdlpNow}
+          />
+
           <Box>
             <Text fontWeight="medium" fontSize="sm">
               Last save folder
             </Text>
-            <Text fontSize="xs" color="fg.muted" mt={1} wordBreak="break-all">
+            <Text
+              fontSize="xs"
+              color="fg.muted"
+              mt={1}
+              wordBreak="break-all"
+              data-testid="output-folder"
+            >
               {lastOutputFolder ??
-                'No downloads yet — completed files will show their folder here.'}
+                'No downloads yet. Completed files will show their folder here.'}
             </Text>
           </Box>
         </VStack>
@@ -139,47 +163,14 @@ export function SettingsPage({
                 when something goes wrong.
               </Text>
             </VStack>
-            <Button
-              size="sm"
-              variant={debugMode ? 'solid' : 'outline'}
-              colorPalette={debugMode ? 'orange' : 'purple'}
-              onClick={toggleDebugMode}
-            >
-              {debugMode ? 'On' : 'Off'}
-            </Button>
+            <DebugModeToggle enabled={debugMode} onToggle={toggleDebugMode} />
           </HStack>
 
-          {debugMode && logPath && (
-            <HStack
-              bg="surface.elevated"
-              borderRadius="md"
-              px={3}
-              py={2}
-              gap={2}
-              flexWrap="wrap"
-            >
-              <Text
-                fontSize="xs"
-                color="fg.muted"
-                flex="1"
-                wordBreak="break-all"
-              >
-                Log file:{' '}
-                <Text as="span" color="fg.muted" fontFamily="mono">
-                  {logPath}
-                </Text>
-              </Text>
-              <Button
-                size="xs"
-                variant="ghost"
-                colorPalette="purple"
-                onClick={copyLogPath}
-                flexShrink={0}
-              >
-                Copy path
-              </Button>
-            </HStack>
-          )}
+          <DebugLogPath
+            debugMode={debugMode}
+            logPath={logPath}
+            onCopy={copyLogPath}
+          />
         </VStack>
       </Box>
     </VStack>
@@ -194,6 +185,141 @@ export function SettingsPage({
       <Container maxW="960px">
         <PanelCard>{content}</PanelCard>
       </Container>
+    </Box>
+  );
+}
+
+function SettingsBackButton({
+  embedded,
+  onBack,
+}: {
+  embedded: boolean;
+  onBack?: () => void;
+}) {
+  if (embedded || !onBack) {
+    return null;
+  }
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      colorPalette="purple"
+      onClick={onBack}
+    >
+      Back
+    </Button>
+  );
+}
+
+function DebugModeToggle({
+  enabled,
+  onToggle,
+}: {
+  enabled: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <Button
+      size="sm"
+      variant={enabled ? 'solid' : 'outline'}
+      colorPalette={enabled ? 'orange' : 'purple'}
+      onClick={onToggle}
+    >
+      {enabled ? 'On' : 'Off'}
+    </Button>
+  );
+}
+
+function DebugLogPath({
+  debugMode,
+  logPath,
+  onCopy,
+}: {
+  debugMode: boolean;
+  logPath: string | null;
+  onCopy: () => void;
+}) {
+  if (!debugMode || !logPath) {
+    return null;
+  }
+  return (
+    <HStack
+      bg="surface.elevated"
+      borderRadius="md"
+      px={3}
+      py={2}
+      gap={2}
+      flexWrap="wrap"
+    >
+      <Text fontSize="xs" color="fg.muted" flex="1" wordBreak="break-all">
+        Log file:{' '}
+        <Text as="span" color="fg.muted" fontFamily="mono">
+          {logPath}
+        </Text>
+      </Text>
+      <Button
+        size="xs"
+        variant="ghost"
+        colorPalette="purple"
+        onClick={onCopy}
+        flexShrink={0}
+      >
+        Copy path
+      </Button>
+    </HStack>
+  );
+}
+
+function launchDisclosureVisible(explicit: boolean | undefined): boolean {
+  return explicit ?? YTDLP_LAUNCH_CHECK_DISCLOSURE === 'settings-line';
+}
+
+function YtdlpVersionSetting({
+  version,
+  source,
+  showDisclosure,
+  showCheckNow,
+  onCheckNow,
+}: {
+  version: string | undefined;
+  source: YtdlpCopySource | undefined;
+  showDisclosure: boolean;
+  showCheckNow: boolean;
+  onCheckNow?: () => void;
+}) {
+  const versionText = version
+    ? `${YTDLP_SETTINGS_VERSION_LABEL}: ${version}${
+        source ? ` (${ytdlpSourceLabel(source)})` : ''
+      }`
+    : `${YTDLP_SETTINGS_VERSION_LABEL}: Unknown`;
+  return (
+    <Box>
+      <Text fontWeight="medium" fontSize="sm" data-testid="ytdlp-version">
+        {versionText}
+      </Text>
+      {showDisclosure ? (
+        <Text
+          fontSize="xs"
+          color="fg.muted"
+          mt={1}
+          data-testid="ytdlp-launch-disclosure"
+        >
+          {YTDLP_LAUNCH_DISCLOSURE}
+        </Text>
+      ) : null}
+      {showCheckNow ? (
+        <Button
+          type="button"
+          mt={2}
+          size="sm"
+          variant="outline"
+          colorPalette="purple"
+          onClick={onCheckNow}
+        >
+          {YTDLP_CHECK_NOW_BUTTON}
+        </Button>
+      ) : null}
     </Box>
   );
 }

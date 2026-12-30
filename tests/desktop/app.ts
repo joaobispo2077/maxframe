@@ -42,13 +42,13 @@ export async function resetApp(saveFolder: string | null = folder()) {
 
 export async function analyze(url: string) {
   await input().setValue(url);
-  await $('button=Analyze quality').click();
+  await $('[data-testid="check-quality-button"]').click();
 }
 
 export async function enqueue(...urls: string[]) {
   await tab('Analyze');
   await input().setValue(urls.join('\n'));
-  await $('button=Add to queue').click();
+  await $('[data-testid="add-to-queue"]').click();
   await tab('Queue');
   await $('button[aria-label="Start queue"]').waitForEnabled();
 }
@@ -133,7 +133,7 @@ export async function cancelAndRecover() {
   );
   await stop().click();
   await openHistory();
-  await expect($('span=Cancelled')).toBeDisplayed();
+  await expect($('span=Canceled')).toBeDisplayed();
   const output = await mkdtemp(join(folder(), 'recovery-'));
   await resetApp(output);
   await downloadAndVerify(quick, output);

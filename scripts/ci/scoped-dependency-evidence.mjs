@@ -52,6 +52,8 @@ export function writeDependencyEvidence({
   const value = Object.entries(graphs)
     .map(([scope, graph]) => `${scope} ${summarize(graph)}`)
     .join(' · ');
+  for (const [scope, graph] of Object.entries(graphs))
+    console.log(scope, graph.value);
   const evidence = `${JSON.stringify({ status, graphs }, null, 2)}\n`;
   mkdirSync(dirname(evidencePath), { recursive: true });
   writeFileSync(evidencePath, evidence);

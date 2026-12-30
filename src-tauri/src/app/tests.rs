@@ -7,6 +7,10 @@ fn test_state(log_path: PathBuf) -> AppState {
         found: false,
     };
     AppState {
+        updater: Arc::new(crate::updater::Updater::new(
+            std::path::Path::new(""),
+            missing.clone(),
+        )),
         cookies: Mutex::new(CookieSource::Anonymous),
         browser_setting: PathBuf::new(),
         tools: MediaTools {
@@ -20,12 +24,6 @@ fn test_state(log_path: PathBuf) -> AppState {
         diagnostics: Default::default(),
         download: Default::default(),
     }
-}
-
-#[test]
-fn diagnostic_path_caps_characters_without_splitting_unicode() {
-    assert_eq!(diagnostic_path("short"), "short");
-    assert_eq!(diagnostic_path(&"á".repeat(501)), "á".repeat(500));
 }
 
 #[test]

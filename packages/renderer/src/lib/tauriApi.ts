@@ -1,3 +1,5 @@
+import type { YtdlpUpdateView } from '@src/domain/ytdlp/ytdlpUpdateView.js';
+
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
@@ -25,7 +27,26 @@ export function createTauriApi(): Window['maxframeApi'] {
   const progressListeners = new Set<ProgressListener>();
   let progressSubscription: Promise<UnlistenFn> | undefined;
 
+  let launchCheck: Promise<YtdlpUpdateView> | undefined;
+  const update = (action: 'status' | 'check' | 'install' | 'dismiss') =>
+    invokeCommand<YtdlpUpdateView>('ytdlp_update', { action });
   return {
+    getYtdlpUpdateStatus: () => update('status'),
+    subscribeYtdlpUpdate(listener) {
+      let active = true;
+      launchCheck ??= update('check');
+      void launchCheck
+        .then((view) => {
+          if (active) listener(view);
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    },
+    startYtdlpUpdate: () => update('install'),
+    dismissYtdlpUpdate: () => update('dismiss'),
+    checkYtdlpUpdate: () => update('check'),
     getInitialAppState: () => invokeCommand('get_initial_state'),
     ping: (payload) => invokeCommand('ping', { payload }),
     analyzeVideoUrl: (url) => invokeCommand('analyze_video_url', { url }),

@@ -1,10 +1,9 @@
-import { describe, expect, it } from 'vitest';
-
 import {
   createYtdlpStreamLineState,
   feedYtdlpStreamLines,
   flushYtdlpStreamLines,
 } from '@src/infrastructure/youtube/feedYtdlpStreamLines';
+import { describe, expect, it } from 'vitest';
 
 describe('feedYtdlpStreamLines', () => {
   it('emits each segment before a carriage return', () => {

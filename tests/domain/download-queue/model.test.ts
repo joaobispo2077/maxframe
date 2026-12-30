@@ -1,3 +1,5 @@
+import type { YtdlpProgressEvent } from '@src/domain/progress/parseYtdlpProgressLine.js';
+
 import {
   applyParsedProgress,
   canReorderJob,
@@ -18,7 +20,6 @@ import {
   trimHistoryJobs,
   type QueueJob,
 } from '@src/domain/download-queue/model.js';
-import type { YtdlpProgressEvent } from '@src/domain/progress/parseYtdlpProgressLine.js';
 
 function sampleProgress(): QueueJob['progress'] {
   return {

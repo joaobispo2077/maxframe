@@ -94,11 +94,11 @@ describe('renderer accessibility', () => {
   it('records axe results for the built renderer screens', () => {
     const bucket: Scan[] = [];
     cy.visit('/', { onBeforeLoad: installApi });
-    cy.contains('button', 'Analyze quality').should('be.visible');
+    cy.contains('button', 'Check quality').should('be.visible');
     scan('analyze', bucket);
 
     cy.get('#unified-queue-urls').type(SAMPLE_URL);
-    cy.contains('button', 'Analyze quality').click();
+    cy.contains('button', 'Check quality').click();
     cy.contains('Video ID: dQw4w9WgXcQ').should('be.visible');
     scan('analyze-results', bucket);
 

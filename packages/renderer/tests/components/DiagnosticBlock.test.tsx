@@ -40,13 +40,13 @@ describe('DiagnosticBlock', () => {
     expect(screen.getByText('ffmpeg')).toBeInTheDocument();
   });
 
-  it('shows NOT FOUND text when ytdlpFound is false', () => {
+  it('shows Missing text when ytdlpFound is false', () => {
     render(<DiagnosticBlock report={REPORT} onCopy={vi.fn()} copied={false} />);
-    const notFoundBadges = screen.getAllByText('NOT FOUND');
+    const notFoundBadges = screen.getAllByText('Missing');
     expect(notFoundBadges.length).toBeGreaterThan(0);
   });
 
-  it('shows FOUND badge when ytdlpFound is true', () => {
+  it('shows Found badge when ytdlpFound is true', () => {
     const foundReport: DiagnosticsReport = {
       ...REPORT,
       ytdlpFound: true,
@@ -54,7 +54,7 @@ describe('DiagnosticBlock', () => {
     render(
       <DiagnosticBlock report={foundReport} onCopy={vi.fn()} copied={false} />,
     );
-    expect(screen.getByText('FOUND')).toBeInTheDocument();
+    expect(screen.getByText('Found')).toBeInTheDocument();
   });
 
   it('calls onCopy when Copy report button is clicked', () => {
@@ -65,14 +65,58 @@ describe('DiagnosticBlock', () => {
     expect(onCopy).toHaveBeenCalledOnce();
   });
 
-  it('shows "Copied!" text when copied is true', () => {
+  it('shows "Copied" text when copied is true', () => {
     render(<DiagnosticBlock report={REPORT} onCopy={vi.fn()} copied={true} />);
-    expect(screen.getByText('Copied!')).toBeInTheDocument();
+    expect(screen.getByText('Copied')).toBeInTheDocument();
   });
 
   it('shows the last error message', () => {
     render(<DiagnosticBlock report={REPORT} onCopy={vi.fn()} copied={false} />);
     expect(screen.getByText('yt-dlp failed')).toBeInTheDocument();
+  });
+
+  it('shows platform, app version, and yt-dlp version on one line', () => {
+    render(<DiagnosticBlock report={REPORT} onCopy={vi.fn()} copied={false} />);
+    expect(screen.getByTestId('diagnostic-versions')).toHaveTextContent(
+      'Platform: win32 (x64) · App: 1.0.1 · yt-dlp: (unknown)',
+    );
+
+    render(
+      <DiagnosticBlock
+        report={{ ...REPORT, ytdlpVersion: '2026.08.19' }}
+        onCopy={vi.fn()}
+        copied={false}
+      />,
+    );
+    expect(screen.getByText(/yt-dlp: 2026\.08\.19/)).toBeInTheDocument();
+  });
+
+  it('masks Windows user folders and explains what the report leaves out', () => {
+    render(
+      <DiagnosticBlock
+        report={{
+          ...REPORT,
+          ytdlpPath: 'C:\\Users\\Joao\\AppData\\yt-dlp.exe',
+          ffmpegPath: 'C:/Users/Joao/ffmpeg.exe',
+          lastError: 'USERPROFILE=C:\\Users\\Joao',
+        }}
+        onCopy={vi.fn()}
+        copied={false}
+      />,
+    );
+    expect(
+      screen.getByText('C:\\Users\\<user>\\AppData\\yt-dlp.exe'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('C:/Users/<user>/ffmpeg.exe')).toBeInTheDocument();
+    expect(
+      screen.getByText('USERPROFILE=C:\\Users\\<user>'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Joao/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Your Windows user name and PATH are left out of this report.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('does not render last error section when lastError is undefined', () => {
