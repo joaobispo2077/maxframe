@@ -1,3 +1,42 @@
+# [1.11.0](https://github.com/joaobispo2077/maxframe/compare/v1.10.0...v1.11.0) (2026-10-28)
+
+
+### Bug Fixes
+
+* ignore a missing yt-dlp update bridge on startup ([a578668](https://github.com/joaobispo2077/maxframe/commit/a578668e6cabf3dfefc119d75f90c5ad2ec7ee9a))
+
+
+### Features
+
+* compare yt-dlp versions and centralize update policy ([9865d35](https://github.com/joaobispo2077/maxframe/commit/9865d35aad381dc39a63bc6399f504e89aea5cb0))
+* install an official yt-dlp release only after its checksum matches ([600702e](https://github.com/joaobispo2077/maxframe/commit/600702e3305268baebdc346a2e0c56d899a2ee3c))
+* prefer a verified updated yt-dlp over the bundled copy ([1ce820f](https://github.com/joaobispo2077/maxframe/commit/1ce820f10d101537c50b50f6e4b1bc7a1da1024a))
+* warn when yt-dlp is outdated and offer an in-app update ([7cb7afa](https://github.com/joaobispo2077/maxframe/commit/7cb7afab72308314c94972ce69b5bf08563adb06))
+
+# [1.10.0](https://github.com/joaobispo2077/maxframe/compare/v1.9.1...v1.10.0) (2026-10-27)
+
+
+### Features
+
+* mask the Windows user and omit PATH from diagnostics ([dd8b044](https://github.com/joaobispo2077/maxframe/commit/dd8b04452d35180d30cfc095fb52750866b7d4d2))
+* show a short download error and retry the same format ([e53e8af](https://github.com/joaobispo2077/maxframe/commit/e53e8af9dcdeae46c090a05b451735dd9bbf4bed))
+
+## [1.9.1](https://github.com/joaobispo2077/maxframe/compare/v1.9.0...v1.9.1) (2026-10-25)
+
+
+### Bug Fixes
+
+* **e2e:** map the generic fixture mp4 as a video row ([f9fa8a2](https://github.com/joaobispo2077/maxframe/commit/f9fa8a23a7d498cf4e8d2e1450421a81c75f4045)), closes [#85](https://github.com/joaobispo2077/maxframe/issues/85)
+* **e2e:** pass file URLs with --enable-file-urls to yt-dlp ([9d53786](https://github.com/joaobispo2077/maxframe/commit/9d53786dfb75d0108009e2c6f9b1d8f87c5a4d5e)), closes [#85](https://github.com/joaobispo2077/maxframe/issues/85)
+
+# [1.9.0](https://github.com/joaobispo2077/maxframe/compare/v1.8.1...v1.9.0) (2026-10-25)
+
+
+### Features
+
+* **renderer:** add stable test ids for the AC15 GUI flow ([2a1e100](https://github.com/joaobispo2077/maxframe/commit/2a1e100378115bb758d665fe65b4e58f7682068c))
+* **e2e:** gate yt-dlp on a local fixture in test mode ([d6462dd](https://github.com/joaobispo2077/maxframe/commit/d6462dd824076757644817933d95f4e5d3e4515d))
+
 ## [1.8.1](https://github.com/joaobispo2077/maxframe/compare/v1.8.0...v1.8.1) (2026-10-25)
 
 
