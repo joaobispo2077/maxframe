@@ -62,9 +62,7 @@ export function runJscpd() {
     [
       bin,
       'src',
-      'packages/main/src',
       'packages/renderer/src',
-      'packages/preload/src',
       '--config',
       '.jscpd.json',
       '--reporters',

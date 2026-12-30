@@ -91,11 +91,7 @@ export default defineConfig([
     },
   },
   {
-    files: [
-      'packages/main/**/*.ts',
-      'packages/preload/**/*.ts',
-      'cypress/**/*.{ts,tsx}',
-    ],
+    files: ['cypress/**/*.{ts,tsx}'],
     languageOptions: {
       globals: {
         ...globals.node,

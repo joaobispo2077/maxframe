@@ -10,7 +10,7 @@ All implementation and review decisions must align with this document.
 1. Clean Architecture First
 
 - Keep business rules inside `src/domain` and `src/application`.
-- Treat frameworks and tools (Electron, React, axios, ffmpeg) as replaceable outer details.
+- Treat frameworks and tools (Tauri, React, axios, ffmpeg) as replaceable outer details.
 - Enforce inward dependency direction:
   - `interface -> application -> domain`
   - `infrastructure -> application -> domain`

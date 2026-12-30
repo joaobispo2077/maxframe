@@ -891,7 +891,6 @@ export function evidenceForJob(job, env = process.env) {
       'audit',
       'find-dupes',
       'accessibility',
-      'electron-security',
     ].includes(job)
   ) {
     return resultEvidence(job, env);

@@ -43,12 +43,7 @@ export function readReportedComplexity(message) {
 }
 
 function walkSources(root) {
-  const roots = [
-    'src',
-    'packages/main/src',
-    'packages/renderer/src',
-    'packages/preload/src',
-  ];
+  const roots = ['src', 'packages/renderer/src'];
   const files = [];
   const visit = (dir) => {
     let entries = [];

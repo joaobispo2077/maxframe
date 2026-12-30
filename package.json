@@ -5,7 +5,6 @@
   "private": true,
   "type": "module",
   "author": "vitor",
-  "main": "packages/entry-point.mjs",
   "workspaces": [
     "packages/*"
   ],
@@ -40,27 +39,22 @@
     "gate:audit": "node scripts/ci/check-audit.mjs",
     "gate:find-dupes": "node scripts/ci/check-find-dupes.mjs",
     "gate:accessibility": "node scripts/ci/check-accessibility.mjs",
-    "gate:electron": "node scripts/ci/check-electron-security.mjs",
     "test:mutation": "stryker run stryker.config.mjs",
     "test:mutation:incremental": "stryker run --incremental stryker.config.mjs",
     "test:mutation:pr": "stryker run stryker.config.pr.mjs",
     "test:mutation:pr:incremental": "stryker run --incremental stryker.config.pr.mjs",
     "dev": "node scripts/dev-tauri.mjs",
     "start": "npm run dev",
-    "start:electron": "node packages/dev-mode.js",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "create-renderer": "cd packages && node ./integrate-renderer/create-renderer.js",
-    "integrate-renderer": "npm start --workspace @maxframe/integrate-renderer",
-    "init": "npm run create-renderer && npm run integrate-renderer && npm install",
     "release": "semantic-release",
     "release:local": "semantic-release --no-ci",
-    "size": "size-limit"
+    "size": "size-limit",
+    "gate:tauri": "node scripts/ci/check-tauri-boundary.mjs"
   },
   "dependencies": {
     "@chakra-ui/react": "^3.35.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
-    "@maxframe/main": "*",
     "axios": "^1.20.0",
     "framer-motion": "^12.38.0",
     "zod": "^4.3.6"
@@ -76,7 +70,6 @@
   "devDependencies": {
     "@cypress/vite-dev-server": "^7.3.1",
     "@eslint/js": "^10.0.1",
-    "@npmcli/map-workspaces": "5.0.3",
     "@semantic-release/changelog": "^6.0.3",
     "@semantic-release/commit-analyzer": "^13.0.1",
     "@semantic-release/git": "^10.0.1",
@@ -93,11 +86,9 @@
     "@types/node": "25.5.0",
     "@vitest/coverage-v8": "^4.1.5",
     "axe-core": "^4.14.1",
-    "create-vite": "9.0.3",
     "cypress": "^15.14.1",
     "cypress-axe": "^1.7.0",
     "dependency-cruiser": "^18.9.1",
-    "electron": "41.0.3",
     "eslint": "^10.2.1",
     "eslint-config-prettier": "^10.1.8",
     "eslint-import-resolver-node": "^0.3.9",

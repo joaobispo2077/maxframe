@@ -289,7 +289,7 @@ jobs:
   accessibility:
     name: Accessibility (cypress-axe)
     # Serves the built renderer and runs cypress-axe headless.
-    # The Electron window is not the page this job drives.
+    # The Windows desktop suite covers the native Tauri window.
     needs: select-run
     if: needs.select-run.outputs.run_full_ci == 'true'
     runs-on: ubuntu-latest

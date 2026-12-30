@@ -2,7 +2,7 @@ import 'axe-core';
 
 import { defineConfig } from 'cypress';
 
-// Headless scan of the built renderer. Electron is not the page axe drives.
+// Headless scan of the built renderer. WebdriverIO covers the Tauri window.
 // `npm run build:a11y -w @maxframe/renderer` then `vite preview` on this URL.
 // Reduced motion keeps axe on the settled colors. The reveal animation
 // otherwise changes contrast while it is still running.

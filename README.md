@@ -12,7 +12,7 @@ For Firefox, open Settings → YouTube sign-in → Use Firefox. Maxframe saves t
 
 For Vivaldi, select Settings → YouTube sign-in → Use Vivaldi. Close Vivaldi completely before analyzing or downloading and keep it closed for the whole queue. Maxframe saves the browser preference and asks yt-dlp to read the local session directly for YouTube. No manual export is needed. Select Use anonymous access to turn this off.
 
-In the Tauri app, open Settings → YouTube sign-in → Choose cookies file. Select a private, writable copy of a Netscape-format YouTube cookies.txt file and retry your link. Maxframe remembers the selection until exit. Use anonymous access clears it for the session. Neither option deletes the file.
+Open Settings → YouTube sign-in and choose Firefox or Vivaldi. Maxframe saves the browser choice and lets yt-dlp read cookies locally. Close Vivaldi before downloading. You can also choose a private Netscape cookies file for the current session or switch back to anonymous access.
 
 Maxframe tries anonymous access when the optional cookie path is empty, relative, missing, or points to a directory. Public videos can work without any configuration. YouTube may still require sign-in.
 
@@ -32,8 +32,6 @@ Both `npm start` and `npm run dev` launch the Tauri window and stage yt-dlp and 
 `npm run compile:win` creates the Windows installer in `dist/`. `npm run compile:win:portable` creates the portable executable, which runs directly and keeps its settings in `MaxframeData` beside the executable.
 
 Install the desktop harness with `npm --prefix tests/desktop ci`. Run `npm run desktop:build:test` followed by `npm run test:desktop` to drive the Tauri window through the core desktop cases. Set `MAXFRAME_DESKTOP_SUITE=full` to include the additional Windows release cases. The native folder picker check needs an interactive Windows session.
-
-`npm run start:electron` remains available for comparison during migration. The Electron dev app resolves yt-dlp and FFmpeg on `PATH` or through `YT_DLP_PATH` and `FFMPEG_PATH`.
 
 - **Tests / CI without yt-dlp** — Set **`MAXFRAME_FAKE_VIDEO_METADATA=1`** so analyze uses deterministic in-memory metadata (default for the `unit-tests` job in `.github/workflows/ci.yml`).
 - **Optional real-tool smoke** — Use the manual/weekly workflow [yt-dlp smoke](.github/workflows/yt-dlp-smoke.yml) (`workflow_dispatch`, Mondays 07:00 UTC) when you want a maintainer-only check with network and upstream binaries (not part of default PR CI). It prints current ffmpeg/yt-dlp versions **and** downloads pinned yt-dlp `2025.08.11` to assert the analyze upgrade prompt.

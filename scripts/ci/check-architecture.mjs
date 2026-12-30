@@ -10,7 +10,7 @@ import { finishGate } from './write-result.mjs';
 
 export const ARCHITECTURE_CONTRACTS = [
   'domain-does-not-import-infrastructure',
-  'renderer-does-not-import-main',
+  'renderer-uses-tauri-bridge',
   'renderer-does-not-import-node',
 ];
 
@@ -88,7 +88,6 @@ if (isDirectRun()) {
       'json',
       'src',
       'packages/renderer/src',
-      'packages/main/src',
     ],
     { encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 },
   );

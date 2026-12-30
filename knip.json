@@ -14,7 +14,6 @@
   "workspaces": {
     ".": {
       "entry": [
-        "electron-builder.mjs",
         "release.config.mjs",
         "eslint.config.js",
         "vitest.config.ts",
@@ -25,8 +24,6 @@
         "stryker.config.mjs",
         "stryker.config.pr.mjs",
         "stryker.config.base.mjs",
-        "packages/entry-point.mjs",
-        "packages/dev-mode.js",
         "scripts/ci/*.mjs",
         "tests/**/*.ts"
       ],
@@ -35,7 +32,6 @@
         "src/**/*.ts",
         "tests/**/*.ts",
         "types/**/*.d.ts",
-        "electron-builder.mjs",
         "release.config.mjs",
         "vitest.config.ts",
         "vitest.stryker.config.ts",
@@ -47,14 +43,6 @@
         "stryker.config.base.mjs"
       ]
     },
-    "packages/main": {
-      "entry": ["src/index.ts"],
-      "project": ["src/**/*.ts"]
-    },
-    "packages/preload": {
-      "entry": ["src/exposed.ts"],
-      "project": ["src/**/*.ts"]
-    },
     "packages/renderer": {
       "entry": [
         "index.html",
@@ -64,14 +52,6 @@
         "tests/**/*.tsx"
       ],
       "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"]
-    },
-    "packages/electron-versions": {
-      "entry": ["index.js"],
-      "project": ["**/*.js"]
-    },
-    "packages/integrate-renderer": {
-      "entry": ["index.js", "create-renderer.js"],
-      "project": ["**/*.js"]
     },
     "tests/desktop": {
       "entry": ["wdio.conf.mjs", "*.spec.ts"],
