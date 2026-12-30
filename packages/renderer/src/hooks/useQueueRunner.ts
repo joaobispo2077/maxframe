@@ -9,7 +9,6 @@ import { parseYtdlpProgressLine } from '@src/domain/progress/parseYtdlpProgressL
 
 import {
   getLastOutputFolder,
-  parentFolderFromFilePath,
   setLastOutputFolder,
   type OutputMode,
 } from '../lib/appPreferences.js';
@@ -35,12 +34,25 @@ export function useQueueRunner({
   stop: () => Promise<void>;
   error: string | undefined;
 } {
-  const [runRequested, setRunRequested] = useState(false);
-  const running = runRequested && model.jobs.length > 0;
+  const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const processingRef = useRef(false);
+  const pauseIfLocked = useCallback((message: string) => {
+    if (!message.includes('Vivaldi has locked its cookie database'))
+      return false;
+    setError(
+      'Close Vivaldi completely, then press Start queue to resume. Your remaining links are still queued.',
+    );
+    setRunning(false);
+    return true;
+  }, []);
   const stopRequestedRef = useRef(false);
   const outputDirRef = useRef<string | undefined>(getLastOutputFolder());
+
+  // An empty queue ends the current run before later jobs can be added.
+  if (running && model.jobs.length === 0) {
+    setRunning(false);
+  }
 
   const runAnalyzeStep = useCallback(
     async (jobId: string, url: string) => {
@@ -78,6 +90,7 @@ export function useQueueRunner({
         });
       } catch (caught) {
         const msg = caught instanceof Error ? caught.message : 'Analyze failed';
+        if (pauseIfLocked(msg)) return;
         dispatch({
           type: 'failJob',
           jobId,
@@ -88,7 +101,7 @@ export function useQueueRunner({
         dispatch({ type: 'setActiveJob', id: null });
       }
     },
-    [dispatch, outputMode],
+    [dispatch, outputMode, pauseIfLocked],
   );
 
   const runDownloadStep = useCallback(
@@ -138,20 +151,21 @@ export function useQueueRunner({
         if (stopRequestedRef.current) {
           return;
         }
-        setLastOutputFolder(parentFolderFromFilePath(outputPath));
-        outputDirRef.current = parentFolderFromFilePath(outputPath);
+        setLastOutputFolder(outputDir);
         dispatch({ type: 'completeJob', jobId, outputPath });
       } catch (caught) {
-        const raw =
+        const msg =
           caught instanceof Error ? caught.message : 'Download failed';
-        if (isDownloadCanceled(raw) || stopRequestedRef.current) {
+        if (isDownloadCanceled(msg) || stopRequestedRef.current) {
           dispatch({ type: 'cancelJob', jobId });
+        } else if (pauseIfLocked(msg)) {
+          dispatch({ type: 'setDownloadStarted', jobId, started: false });
         } else {
           dispatch({
             type: 'failJob',
             jobId,
             status: 'Download failed',
-            detail: userFacingDownloadError(raw),
+            detail: userFacingDownloadError(msg),
           });
         }
       } finally {
@@ -159,7 +173,7 @@ export function useQueueRunner({
         dispatch({ type: 'setActiveJob', id: null });
       }
     },
-    [dispatch, outputMode],
+    [dispatch, outputMode, pauseIfLocked],
   );
 
   useEffect(() => {
@@ -198,7 +212,7 @@ export function useQueueRunner({
 
     stopRequestedRef.current = false;
     setError(undefined);
-    setRunRequested(true);
+    setRunning(true);
   }, [downloadBusy, model.jobs.length, running]);
 
   const stop = useCallback(async () => {
@@ -217,7 +231,7 @@ export function useQueueRunner({
         dispatch({ type: 'setActiveJob', id: null });
       }
     }
-    setRunRequested(false);
+    setRunning(false);
   }, [dispatch, model.activeJobId, model.jobs]);
 
   return { running, start, stop, error };

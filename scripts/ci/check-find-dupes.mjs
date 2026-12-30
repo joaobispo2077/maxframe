@@ -1,9 +1,7 @@
-import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { FIND_DUPES_MAX } from './quality-floors.mjs';
+import { writeDependencyEvidence } from './scoped-dependency-evidence.mjs';
 import { finishGate } from './write-result.mjs';
 
 const UNKNOWN = 'Dependency tree: UNKNOWN. Counts unavailable from this run.';
@@ -89,33 +87,25 @@ export function evaluateDependencyTree(duplicates, ceiling = FIND_DUPES_MAX) {
   return { status: 'PASS', value, floor, metrics };
 }
 
-function loadLock(path) {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8'));
-  } catch {
-    return null;
-  }
-}
-
 function isDirectRun() {
   const entry = process.argv[1];
   return Boolean(entry) && import.meta.url === pathToFileURL(entry).href;
 }
 
 if (isDirectRun()) {
-  const lock = loadLock(process.env.FIND_DUPES_LOCK || 'package-lock.json');
-  const duplicates = lock ? duplicatesFromLock(lock) : null;
-  const result = evaluateDependencyTree(duplicates);
-  if (Array.isArray(duplicates)) {
-    const payload = dependencyTreeEvidence(duplicates);
-    const evidencePath = join(
-      'reports/quality/evidence',
-      'lockfile-duplicates.json',
-    );
-    mkdirSync(dirname(evidencePath), { recursive: true });
-    writeFileSync(evidencePath, payload);
-    result.evidenceSha256 = createHash('sha256').update(payload).digest('hex');
-    result.evidencePath = evidencePath;
-  }
+  const result = writeDependencyEvidence({
+    sources: {
+      root: process.env.FIND_DUPES_LOCK || 'package-lock.json',
+      desktop:
+        process.env.FIND_DUPES_DESKTOP_LOCK ||
+        'tests/desktop/package-lock.json',
+    },
+    evaluate: (lock) => evaluateDependencyTree(duplicatesFromLock(lock)),
+    summarize: (graph) =>
+      graph.metrics
+        ? `${graph.metrics.duplicatePackages} duplicate names (${graph.status})`
+        : 'lock counts unavailable (UNKNOWN)',
+    evidencePath: 'reports/quality/evidence/lockfile-duplicates.json',
+  });
   process.exit(finishGate('find-dupes', result));
 }

@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { sha256File } from './gate-metrics.mjs';
+import { localNodeBin } from './local-node-bin.mjs';
 import { DUPLICATION_CEILING } from './quality-floors.mjs';
 import { finishGate } from './write-result.mjs';
 
@@ -48,23 +49,20 @@ export function evaluateDuplication(report, ceiling = DUPLICATION_CEILING) {
   return { status: 'PASS', value, floor, metrics };
 }
 
-function jscpdBin() {
-  return join(process.cwd(), 'node_modules', '.bin', 'jscpd');
-}
-
 export function runJscpd() {
-  const bin = jscpdBin();
-  if (!existsSync(bin)) {
+  const bin = localNodeBin('jscpd');
+  if (!bin) {
     return { ok: false, error: 'jscpd is not installed' };
   }
   const outDir = 'reports/quality/jscpd';
+  const reportPath = join(outDir, 'jscpd-report.json');
+  rmSync(reportPath, { force: true });
   const result = spawnSync(
-    bin,
+    process.execPath,
     [
+      bin,
       'src',
-      'packages/main/src',
       'packages/renderer/src',
-      'packages/preload/src',
       '--config',
       '.jscpd.json',
       '--reporters',
@@ -77,11 +75,14 @@ export function runJscpd() {
     ],
     { encoding: 'utf8' },
   );
-  const reportPath = join(outDir, 'jscpd-report.json');
-  if (!existsSync(reportPath)) {
+  if (result.status !== 0 || !existsSync(reportPath)) {
     return {
       ok: false,
-      error: result.stderr || result.stdout || 'jscpd report is missing',
+      error:
+        result.error?.message ||
+        result.stderr ||
+        result.stdout ||
+        'jscpd report is missing',
     };
   }
   return { ok: true, reportPath };

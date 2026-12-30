@@ -4,12 +4,19 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import {
+  desktopCaseDecision,
+  DESKTOP_GATE_NAMES,
+  desktopScopeInfo,
+} from './desktop-gate-policy.mjs';
+import {
   attemptLine,
   buildQualityRows,
   unwiredGateRows,
 } from './gate-metrics.mjs';
 
 export const REQUIRED_JOBS = [
+  'desktop-core',
+  'rust-checks',
   'typecheck',
   'lint',
   'format',
@@ -24,7 +31,6 @@ export const REQUIRED_JOBS = [
   'architecture',
   'audit',
   'find-dupes',
-  'electron-security',
   'mutation-tests',
   'scheduled-workflow',
 ];
@@ -96,6 +102,8 @@ export function readinessIfSkipsOnCancellation(expression) {
 }
 
 export const JOB_DISPLAY_NAMES = {
+  'desktop-core': DESKTOP_GATE_NAMES['desktop-core'],
+  'rust-checks': DESKTOP_GATE_NAMES['rust-checks'],
   typecheck: 'Typecheck',
   lint: 'Lint',
   format: 'Format',
@@ -110,7 +118,6 @@ export const JOB_DISPLAY_NAMES = {
   architecture: 'Architecture',
   audit: 'Dependency audit',
   'find-dupes': 'Dependency tree',
-  'electron-security': 'Electron security',
   'mutation-tests': 'Mutation Tests (Stryker)',
   'scheduled-workflow': 'Scheduled workflow state',
   'ci-readiness': 'CI readiness',
@@ -209,7 +216,8 @@ export function gateFailures(job, receipt, sha) {
     const text = String(receipt.value || '').includes(
       'no mutable source changed',
     );
-    if (job !== 'mutation-tests' || !unchanged || !text) {
+    const mutationUnchanged = job === 'mutation-tests' && unchanged && text;
+    if (!mutationUnchanged && !desktopScopeInfo(job, receipt)) {
       failures.push(
         `${job}: gate.json status is ${formatReceived(receipt.status ?? null)}`,
       );
@@ -234,6 +242,19 @@ export function gateFailures(job, receipt, sha) {
     failures.push(
       `${job}: gate.json status is ${formatReceived(receipt.status ?? null)}`,
     );
+  }
+  if (receipt.status === 'PASS' && Object.hasOwn(DESKTOP_GATE_NAMES, job)) {
+    const { missing, failed } = desktopCaseDecision(
+      job,
+      receipt.cases,
+      receipt.status,
+    );
+    if (missing.length)
+      failures.push(`${job}: missing required cases ${missing.join(', ')}`);
+    if (failed.length)
+      failures.push(`${job}: required cases did not pass ${failed.join(', ')}`);
+    if (!receipt.evidenceSha256)
+      failures.push(`${job}: missing measured evidence hash`);
   }
   if (receipt.result !== 'success') {
     failures.push(
@@ -372,6 +393,10 @@ export function buildReport({
         ? 'UNKNOWN'
         : 'PASS';
   const mutationGate = gates?.['mutation-tests'] ?? null;
+  const desktopReceipts = {};
+  for (const job of ['desktop-core', 'rust-checks']) {
+    if (isObject(gates?.[job])) desktopReceipts[job] = gates[job];
+  }
   return {
     schemaVersion: 1,
     gate: 'ci-readiness',
@@ -386,6 +411,7 @@ export function buildReport({
     jobs,
     failures,
     rows,
+    desktopReceipts,
     mutation: mutationGate?.stryker ?? null,
     survivors: mutationGate?.survivors ?? null,
     mutationScope: mutationGate?.mutationScope ?? null,
@@ -614,6 +640,16 @@ export async function collectGateReceipts({
     unpack(zipPath, dir);
     const receipt = readGateFile(dir);
     if (isObject(receipt)) {
+      if (
+        String(receipt.runId ?? '') !== String(runId) ||
+        (resolved && String(receipt.runAttempt ?? '') !== resolved)
+      ) {
+        console.error(
+          `${job}: gate.json run or attempt does not match the selected artifact`,
+        );
+        gates[job] = null;
+        continue;
+      }
       const artifactUrl = gateArtifactUrl(repo, runId, artifact.id);
       if (artifactUrl) {
         receipt.artifactUrl = artifactUrl;

@@ -97,6 +97,7 @@ describe('runYtdlpDownload', () => {
       SOCIAL_COMPATIBLE_VIDEO_CONVERTOR_PPA,
       '--merge-output-format',
       'mp4',
+      '--no-check-certificate',
       '--no-warnings',
       '--no-playlist',
       '--newline',
@@ -304,6 +305,7 @@ describe('runYtdlpDownload — social-compatible MP4 args', () => {
     await promise;
 
     const spawnedArgs: string[] = spawnMock.mock.calls[0][1];
+    expect(spawnedArgs).toContain('--no-check-certificate');
     expect(spawnedArgs).not.toContain('--recode-video');
     expect(spawnedArgs).not.toContain('--ppa');
     expect(spawnedArgs).not.toContain('-S');
@@ -381,6 +383,7 @@ describe('createYtdlpVideoMetadataGateway', () => {
     expect(execFileMock).toHaveBeenCalledTimes(1);
     expect(execFileMock.mock.calls[0]?.[0]).toBe('custom-ytdlp');
     expect(execFileMock.mock.calls[0]?.[1]).toEqual([
+      '--no-check-certificate',
       '-J',
       '--no-warnings',
       '--skip-download',
@@ -524,6 +527,7 @@ describe('yt-dlp file URL args', () => {
     const fileUrl = pathToFileURL(fixturePath).href;
     const downloadArgs = await captureDownloadArgs(fileUrl);
     expect(downloadArgs).toEqual([
+      '--no-check-certificate',
       '--no-warnings',
       '--no-playlist',
       '--newline',
@@ -547,6 +551,7 @@ describe('yt-dlp file URL args', () => {
     await gateway.analyzeVideo(fileUrl);
     const analyzeArgs = execFileMock.mock.calls[0]?.[1] as string[];
     expect(analyzeArgs).toEqual([
+      '--no-check-certificate',
       '-J',
       '--no-warnings',
       '--skip-download',
@@ -562,6 +567,7 @@ describe('yt-dlp file URL args', () => {
 
     const downloadArgs = await captureDownloadArgs(fileUrl);
     expect(downloadArgs).toEqual([
+      '--no-check-certificate',
       '--no-warnings',
       '--no-playlist',
       '--newline',
@@ -584,6 +590,7 @@ describe('yt-dlp file URL args', () => {
     });
     await gateway.analyzeVideo(fileUrl);
     expect(execFileMock.mock.calls[0]?.[1]).toEqual([
+      '--no-check-certificate',
       '-J',
       '--no-warnings',
       '--skip-download',

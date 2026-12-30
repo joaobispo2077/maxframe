@@ -7,7 +7,6 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
-  dependencyTreeEvidence,
   duplicatesFromLock,
   evaluateDependencyTree,
   packageNameFromLockPath,
@@ -62,7 +61,7 @@ function runScript(lock: unknown) {
     floor: string;
     evidenceSha256: string | null;
     evidencePath?: string | null;
-    metrics: { duplicatePackages: number } | null;
+    metrics: { graphs: { root: { duplicatePackages: number } } } | null;
   };
   return { result, written };
 }
@@ -136,9 +135,11 @@ describe('dependency tree gate', () => {
     expect(overRun.result.stdout).toContain(
       `${FIND_DUPES_MAX + 1} packages resolved at more than one version is above ${FIND_DUPES_MAX}`,
     );
-    expect(overRun.written.evidenceSha256).toBe(
-      createHash('sha256').update(dependencyTreeEvidence(over)).digest('hex'),
-    );
+    expect(
+      JSON.parse(
+        readFileSync(join(root, overRun.written.evidencePath!), 'utf8'),
+      ).graphs.root.metrics.duplicatePackages,
+    ).toBe(FIND_DUPES_MAX + 1);
     expect(overRun.written.evidencePath).toBe(
       'reports/quality/evidence/lockfile-duplicates.json',
     );
@@ -160,23 +161,25 @@ describe('dependency tree gate', () => {
       expect(result.status).not.toBe(0);
       expect(written.status).toBe('UNKNOWN');
       expect(written.status).not.toBe('PASS');
-      expect(written.value).toContain('Counts unavailable');
-      expect(written.evidenceSha256 ?? null).toBeNull();
+      expect(written.value).toContain('root lock counts unavailable');
+      expect(written.evidenceSha256).toMatch(/^[a-f0-9]{64}$/);
     }
   });
 
-  it('measures the develop lockfile at the recorded ceiling', () => {
+  it('measures the root lockfile against the recorded ceiling', () => {
     const lock = JSON.parse(
       readFileSync(join(root, 'package-lock.json'), 'utf8'),
     );
     const duplicates = duplicatesFromLock(lock);
-    expect(duplicates).toHaveLength(FIND_DUPES_MAX);
+    expect(duplicates.length).toBeLessThanOrEqual(FIND_DUPES_MAX);
     expect(evaluateDependencyTree(duplicates).status).toBe('PASS');
     const { result, written } = runScript(lock);
     expect(result.status).toBe(0);
     expect(written.status).toBe('PASS');
-    expect(written.metrics?.duplicatePackages).toBe(FIND_DUPES_MAX);
-    expect(written.floor).toBe(`<= ${FIND_DUPES_MAX} packages`);
+    expect(written.metrics?.graphs.root.duplicatePackages).toBe(
+      duplicates.length,
+    );
+    expect(written.floor).toContain(`<= ${FIND_DUPES_MAX} packages`);
     expect(written.evidenceSha256).toMatch(/^[a-f0-9]{64}$/);
   });
 });

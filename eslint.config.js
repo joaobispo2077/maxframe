@@ -17,6 +17,7 @@ export default defineConfig([
       '**/.cursor/**',
       '**/.stryker-tmp/**',
       'coverage/**',
+      'reports/**',
       'cypress/screenshots/**',
       'cypress/videos/**',
       '**/*.{js,mjs,cjs}',
@@ -91,11 +92,7 @@ export default defineConfig([
     },
   },
   {
-    files: [
-      'packages/main/**/*.ts',
-      'packages/preload/**/*.ts',
-      'cypress/**/*.{ts,tsx}',
-    ],
+    files: ['cypress/**/*.{ts,tsx}'],
     languageOptions: {
       globals: {
         ...globals.node,

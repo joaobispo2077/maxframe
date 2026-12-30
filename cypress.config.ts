@@ -22,6 +22,21 @@ export default defineConfig({
       bundler: 'vite',
       viteConfig: defineViteConfig({
         plugins: [react()],
+        cacheDir: path.resolve(rootDir, 'node_modules/.vite-cypress'),
+        optimizeDeps: {
+          // Load the component harness and renderer dependencies in one pass.
+          // Optimizing Emotion after the first spec mounts can reload React halfway through it.
+          include: [
+            '@chakra-ui/react',
+            '@emotion/react',
+            '@emotion/styled',
+            'react',
+            'react-dom',
+            'react-dom/client',
+            'react/jsx-dev-runtime',
+            'react/jsx-runtime',
+          ],
+        },
         resolve: {
           alias: {
             react: path.resolve(rootDir, 'node_modules/react'),
@@ -30,7 +45,7 @@ export default defineConfig({
             // so renderer components that import domain utilities resolve correctly in Cypress.
             '@src': path.resolve(rootDir, 'src'),
           },
-          dedupe: ['react', 'react-dom'],
+          dedupe: ['react', 'react-dom', '@emotion/react'],
         },
       }),
     },

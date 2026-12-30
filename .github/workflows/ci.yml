@@ -289,7 +289,7 @@ jobs:
   accessibility:
     name: Accessibility (cypress-axe)
     # Serves the built renderer and runs cypress-axe headless.
-    # The Electron window is not the page this job drives.
+    # The Windows desktop suite covers the native Tauri window.
     needs: select-run
     if: needs.select-run.outputs.run_full_ci == 'true'
     runs-on: ubuntu-latest
@@ -540,6 +540,9 @@ jobs:
       - name: Install dependencies
         run: npm ci || { rm -rf node_modules && npm ci; }
 
+      - name: Install desktop test dependencies
+        run: npm --prefix tests/desktop ci --ignore-scripts --no-audit
+
       - name: Check dead code
         id: gate
         run: node scripts/ci/check-deadcode.mjs
@@ -617,7 +620,11 @@ jobs:
 
       - name: Check npm audit
         id: gate
-        run: node scripts/ci/check-audit.mjs
+        run: |
+          mkdir -p reports/quality/evidence
+          npm audit --json > reports/quality/evidence/npm-audit-root.json || true
+          npm --prefix tests/desktop audit --json > reports/quality/evidence/npm-audit-desktop.json || true
+          node scripts/ci/check-audit.mjs
 
       - name: Write gate.json
         if: always()
@@ -637,7 +644,7 @@ jobs:
 
   find-dupes:
     name: Dependency tree
-    # Package names in package-lock.json resolved at more than one version.
+    # Package names at more than one version in either npm install graph.
     # npm find-dupes follows the registry, so that plan is not the ceiling.
     needs: select-run
     if: needs.select-run.outputs.run_full_ci == 'true'
@@ -669,41 +676,6 @@ jobs:
         with:
           name: gate-find-dupes-attempt-${{ github.run_attempt }}
           path: reports/quality/gates/find-dupes
-          if-no-files-found: error
-          retention-days: 14
-
-  electron-security:
-    name: Electron security
-    needs: select-run
-    if: needs.select-run.outputs.run_full_ci == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: '24.10'
-
-      - name: Check Electron security flags
-        id: gate
-        run: node scripts/ci/check-electron-security.mjs
-
-      - name: Write gate.json
-        if: always()
-        env:
-          GATE_JOB: electron-security
-          GATE_OUTCOME: ${{ job.status }}
-        run: node scripts/ci/write-gate-json.mjs
-
-      - name: Upload gate.json
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: gate-electron-security-attempt-${{ github.run_attempt }}
-          path: reports/quality/gates/electron-security
           if-no-files-found: error
           retention-days: 14
 
@@ -864,6 +836,125 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  desktop-core:
+    name: Desktop E2E (Tauri core)
+    needs: select-run
+    if: needs.select-run.outputs.run_full_ci == 'true'
+    # WebView2 automation workaround: actions/runner-images#14738
+    runs-on: windows-2022
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.10'
+          cache: npm
+      - name: Select desktop scope
+        id: scope
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/desktop-pr-scope.mjs
+      - name: Exercise the Tauri desktop app
+        if: steps.scope.outputs.applicable == 'true'
+        uses: ./.github/actions/windows-desktop-tests
+        with:
+          suite: core
+      - name: Upload desktop video
+        id: video
+        if: always() && steps.scope.outputs.applicable == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-core-video-attempt-${{ github.run_attempt }}
+          path: reports/desktop/recording/windows-desktop.mp4
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Write desktop gate receipt
+        if: always()
+        env:
+          APPLICABLE: ${{ steps.scope.outputs.applicable }}
+          GATE_RESULT: ${{ job.status }}
+          VIDEO_URL: ${{ steps.video.outputs.artifact-url }}
+        run: |
+          $receipt = @('--gate', 'desktop-core', '--output', 'reports/quality/gates/desktop-core/gate.json')
+          if ($env:GATE_RESULT -ne 'success') { $receipt += @('--status', 'fail', '--reason', 'The Windows build or desktop tests failed') }
+          elseif ($env:APPLICABLE -eq 'false') { $receipt += @('--status', 'info', '--reason', 'No desktop app or desktop gate inputs changed') }
+          else { $receipt += @('--status', 'pass') }
+          if (Test-Path -LiteralPath 'reports/desktop/cases.json') { $receipt += @('--input', 'reports/desktop/cases.json', '--evidence', 'reports/desktop/cases.json') }
+          if ($env:VIDEO_URL) { $receipt += @('--video-url', $env:VIDEO_URL) }
+          node scripts/ci/desktop-evidence.mjs @receipt
+      - name: Upload desktop gate receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gate-desktop-core-attempt-${{ github.run_attempt }}
+          path: reports/quality/gates/desktop-core
+          if-no-files-found: error
+          retention-days: 14
+
+  rust-checks:
+    name: Rust checks
+    needs: select-run
+    if: needs.select-run.outputs.run_full_ci == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.10'
+          cache: npm
+      - name: Select desktop scope
+        id: scope
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/desktop-pr-scope.mjs
+      - name: Install dependencies
+        if: steps.scope.outputs.applicable == 'true'
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
+        run: npm ci
+      - name: Run Rust and Tauri checks
+        if: steps.scope.outputs.applicable == 'true'
+        run: |
+          New-Item -ItemType Directory -Path reports/quality -Force | Out-Null
+          "Tauri boundary and Windows Rust checks" | Set-Content reports/quality/rust.log
+          node scripts/ci/check-tauri-boundary.mjs 2>&1 | Tee-Object -FilePath reports/quality/rust.log -Append
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build -w @maxframe/renderer 2>&1 | Tee-Object -FilePath reports/quality/rust.log -Append
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo fmt --manifest-path src-tauri/Cargo.toml --check 2>&1 | Tee-Object -FilePath reports/quality/rust.log -Append
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings 2>&1 | Tee-Object -FilePath reports/quality/rust.log -Append
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --manifest-path src-tauri/Cargo.toml --locked 2>&1 | Tee-Object -FilePath reports/quality/rust.log -Append
+          exit $LASTEXITCODE
+      - name: Write Rust gate receipt
+        if: always()
+        env:
+          APPLICABLE: ${{ steps.scope.outputs.applicable }}
+          GATE_RESULT: ${{ job.status }}
+        run: |
+          $receipt = @('--gate', 'rust-checks', '--output', 'reports/quality/gates/rust-checks/gate.json')
+          if ($env:GATE_RESULT -ne 'success') { $receipt += @('--status', 'fail', '--reason', 'Rust or Tauri validation failed') }
+          elseif ($env:APPLICABLE -eq 'false') { $receipt += @('--status', 'info', '--reason', 'No desktop app or desktop gate inputs changed') }
+          else { $receipt += @('--status', 'pass') }
+          if (Test-Path -LiteralPath 'reports/quality/rust.log') { $receipt += @('--evidence', 'reports/quality/rust.log') }
+          node scripts/ci/desktop-evidence.mjs @receipt
+      - name: Upload Rust gate receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gate-rust-checks-attempt-${{ github.run_attempt }}
+          path: reports/quality/gates/rust-checks
+          if-no-files-found: error
+          retention-days: 14
+
   ci-readiness:
     # Exactly `always()`. `always() && !cancelled()` is false when the run
     # is cancelled, so GitHub skips this job. A skipped check named
@@ -890,9 +981,10 @@ jobs:
       - architecture
       - audit
       - find-dupes
-      - electron-security
       - mutation-tests
       - scheduled-workflow
+      - desktop-core
+      - rust-checks
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -977,6 +1069,29 @@ jobs:
         with:
           name: ci-readiness-attempt-${{ github.run_attempt }}
           path: reports/quality
+
+      - name: Download desktop receipts
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          pattern: gate-*-attempt-${{ github.run_attempt }}
+          path: reports/desktop/receipts
+
+      - name: Render desktop quality report
+        continue-on-error: true
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/ci/desktop-quality-report.mjs --stage pr --readiness reports/quality/ci-readiness.json --receipts reports/desktop/receipts --output reports/desktop/report
+
+      - name: Upload desktop quality report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-quality-report-attempt-${{ github.run_attempt }}
+          path: reports/desktop/report
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Render stickies
         id: render

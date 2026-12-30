@@ -1,10 +1,7 @@
-import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { AUDIT_HIGH_MAX } from './quality-floors.mjs';
+import { writeDependencyEvidence } from './scoped-dependency-evidence.mjs';
 import { finishGate } from './write-result.mjs';
 
 export function auditCounts(report) {
@@ -12,7 +9,8 @@ export function auditCounts(report) {
   if (!counts || typeof counts !== 'object') return null;
   const high = counts.high;
   const critical = counts.critical;
-  if (![high, critical].every((value) => Number.isFinite(value))) return null;
+  if (![high, critical].every((value) => Number.isInteger(value) && value >= 0))
+    return null;
   return {
     high,
     critical,
@@ -134,39 +132,28 @@ export function evaluateAudit(report, maxHigh = AUDIT_HIGH_MAX) {
   return { status: 'PASS', value, floor, metrics };
 }
 
-function readAuditReport(run) {
-  try {
-    return JSON.parse(run?.stdout || '');
-  } catch {
-    return null;
-  }
-}
-
-function auditFromNpmRun(run, maxHigh = AUDIT_HIGH_MAX) {
-  const result = evaluateAudit(readAuditReport(run), maxHigh);
-  if (run?.stdout) {
-    const evidencePath = join('reports/quality/evidence', 'npm-audit.json');
-    mkdirSync(dirname(evidencePath), { recursive: true });
-    writeFileSync(evidencePath, run.stdout);
-    result.evidenceSha256 = createHash('sha256')
-      .update(run.stdout)
-      .digest('hex');
-    result.evidencePath = evidencePath;
-  }
-  return result;
-}
-
 function isDirectRun() {
   const entry = process.argv[1];
   return Boolean(entry) && import.meta.url === pathToFileURL(entry).href;
 }
 
 if (isDirectRun()) {
-  // npm exits non-zero for moderate findings. Those do not block.
-  // The report decides. A zero exit with a critical advisory still fails.
-  const run = spawnSync('npm', ['audit', '--json'], {
-    encoding: 'utf8',
-    maxBuffer: 30 * 1024 * 1024,
+  const result = writeDependencyEvidence({
+    sources: {
+      root:
+        process.env.AUDIT_JSON ||
+        'reports/quality/evidence/npm-audit-root.json',
+      desktop:
+        process.env.AUDIT_DESKTOP_JSON ||
+        'reports/quality/evidence/npm-audit-desktop.json',
+    },
+    evaluate: evaluateAudit,
+    summarize: (graph) =>
+      graph.metrics
+        ? `${graph.metrics.critical} critical, ${graph.metrics.high ?? 'unknown'} high (${graph.status})`
+        : 'audit counts unavailable (UNKNOWN)',
+    evidencePath: 'reports/quality/evidence/npm-audit-scoped.json',
+    includeSourceReport: true,
   });
-  process.exit(finishGate('audit', auditFromNpmRun(run)));
+  process.exit(finishGate('audit', result));
 }

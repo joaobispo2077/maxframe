@@ -9,11 +9,14 @@ export default {
       to: { path: '^src/infrastructure/' },
     },
     {
-      name: 'renderer-does-not-import-main',
-      comment: 'The renderer does not import the Electron main process.',
+      name: 'renderer-uses-tauri-bridge',
+      comment: 'Native commands and events go through the Tauri adapter.',
       severity: 'error',
-      from: { path: '^packages/renderer/src/' },
-      to: { path: '^packages/main/' },
+      from: {
+        path: '^packages/renderer/src/',
+        pathNot: '^packages/renderer/src/lib/tauriApi[.]ts$',
+      },
+      to: { path: '(^|/)@tauri-apps/' },
     },
     {
       name: 'renderer-does-not-import-node',

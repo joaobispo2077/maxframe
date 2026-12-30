@@ -701,7 +701,7 @@ describe('quality report sections', () => {
       'Accessibility (cypress-axe): Not wired yet.',
     );
     for (const gate of ['Windows build smoke', 'Bundled binaries']) {
-      expect(markdown).toContain(
+      expect(markdown).not.toContain(
         `${gate}: Not wired yet. Does not change Overall.`,
       );
     }

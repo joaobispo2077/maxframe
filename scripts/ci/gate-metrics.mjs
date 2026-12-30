@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 
+import {
+  DESKTOP_GATE_NAMES,
+  desktopScopeInfo,
+} from './desktop-gate-policy.mjs';
 import { mutationDiffState } from './mutation-scope.mjs';
 import {
   A11Y_CRITICAL_MAX,
@@ -8,7 +12,6 @@ import {
   AUDIT_HIGH_MAX,
   COVERAGE_FLOORS,
   DUPLICATION_CEILING,
-  ELECTRON_SECURITY_FLOOR,
   FIND_DUPES_MAX,
   MUTATION_BREAK,
   MUTATION_SURVIVOR_LIMIT,
@@ -22,6 +25,16 @@ export const LINT_WARNING_BASELINE = 13;
 export const LINT_ERROR_BASELINE = 0;
 
 export const BLOCK_GATES = [
+  {
+    job: 'desktop-core',
+    gate: DESKTOP_GATE_NAMES['desktop-core'],
+    floor: 'All required desktop cases pass',
+  },
+  {
+    job: 'rust-checks',
+    gate: DESKTOP_GATE_NAMES['rust-checks'],
+    floor: 'Format, Clippy, tests, build and Tauri configuration pass',
+  },
   { job: 'typecheck', gate: 'Typecheck', floor: '0 errors' },
   {
     job: 'lint',
@@ -30,7 +43,11 @@ export const BLOCK_GATES = [
   },
   { job: 'format', gate: 'Format', floor: '0 files' },
   { job: 'unit-tests', gate: 'Unit', floor: 'tests pass' },
-  { job: 'e2e-tests', gate: 'E2E', floor: 'tests pass' },
+  {
+    job: 'e2e-tests',
+    gate: 'Cypress renderer components',
+    floor: 'tests pass',
+  },
   {
     job: 'accessibility',
     gate: 'Accessibility (cypress-axe)',
@@ -57,17 +74,12 @@ export const BLOCK_GATES = [
   {
     job: 'audit',
     gate: 'Dependency audit',
-    floor: `0 critical, <= ${AUDIT_HIGH_MAX} high`,
+    floor: `0 critical, <= ${AUDIT_HIGH_MAX} high in each graph`,
   },
   {
     job: 'find-dupes',
     gate: 'Dependency tree (npm find-dupes)',
-    floor: `<= ${FIND_DUPES_MAX} packages`,
-  },
-  {
-    job: 'electron-security',
-    gate: 'Electron security',
-    floor: ELECTRON_SECURITY_FLOOR,
+    floor: `<= ${FIND_DUPES_MAX} packages in each graph`,
   },
   {
     job: 'scheduled-workflow',
@@ -78,13 +90,7 @@ export const BLOCK_GATES = [
 
 export const INFO_GATES = [];
 
-// Planned in #55 and not a job yet. They are listed on the sticky and do not
-// affect Overall. They stay out of INFO_GATES so a missing row cannot fail a
-// run that already passed every wired gate.
-export const NOT_WIRED_GATES = [
-  { job: 'windows-smoke', gate: 'Windows build smoke' },
-  { job: 'bundled-binaries', gate: 'Bundled binaries' },
-];
+export const NOT_WIRED_GATES = [];
 
 export function unwiredGateRows() {
   return NOT_WIRED_GATES.map((spec) => ({
@@ -573,6 +579,19 @@ function blockRow(spec, needs, receipt, runUrl) {
       artifactName: null,
     };
   }
+  if (
+    result === 'success' &&
+    receipt.status === 'INFO' &&
+    desktopScopeInfo(spec.job, receipt)
+  ) {
+    return {
+      ...base,
+      mode: 'INFO',
+      status: 'INFO',
+      value: receipt.scope.reason,
+      metrics: receipt.metrics ?? null,
+    };
+  }
   if (result !== 'success' || receipt.status !== 'PASS') {
     const detail = !receipt.value
       ? `${spec.gate}: FAIL. Unavailable: no evidence from this run.`
@@ -804,7 +823,7 @@ export function evidenceForJob(job, env = process.env) {
       evidenceSha256: hashIfPresent(path),
       evidencePath: path && existsSync(path) ? path : null,
       metrics: counts,
-      logLines: [`E2E: ${value}`],
+      logLines: [`Cypress renderer components: ${value}`],
     };
   }
   if (job === 'mutation-tests') {
@@ -872,7 +891,6 @@ export function evidenceForJob(job, env = process.env) {
       'audit',
       'find-dupes',
       'accessibility',
-      'electron-security',
     ].includes(job)
   ) {
     return resultEvidence(job, env);

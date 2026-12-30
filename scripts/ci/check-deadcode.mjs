@@ -10,6 +10,7 @@ import {
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { localNodeBin } from './local-node-bin.mjs';
 import { finishGate } from './write-result.mjs';
 
 const KINDS = [
@@ -123,10 +124,10 @@ function isDirectRun() {
 }
 
 if (isDirectRun()) {
-  const bin = join(process.cwd(), 'node_modules', '.bin', 'knip');
+  const bin = localNodeBin('knip');
   const allowPath =
     process.env.DEADCODE_ALLOWLIST || 'scripts/ci/deadcode-allowlist.json';
-  if (!existsSync(bin)) {
+  if (!bin) {
     process.exit(
       finishGate('deadcode', {
         status: 'UNKNOWN',
@@ -140,7 +141,7 @@ if (isDirectRun()) {
   rmSync(knipJsonPath, { force: true });
   mkdirSync(dirname(knipJsonPath), { recursive: true });
   const reporter = join(process.cwd(), 'scripts/ci/knip-json-reporter.mjs');
-  const run = spawnSync(bin, ['--reporter', reporter], {
+  const run = spawnSync(process.execPath, [bin, '--reporter', reporter], {
     encoding: 'utf8',
     maxBuffer: 20 * 1024 * 1024,
     env: { ...process.env, KNIP_JSON_OUT: knipJsonPath },
@@ -170,7 +171,10 @@ if (isDirectRun()) {
   const findings = flattenKnip(report);
   const result = evaluateDeadcode(findings, allowlist);
   if (!findings) {
-    const detail = firstLine(run.stderr) || firstLine(run.stdout);
+    const detail =
+      firstLine(run.error?.message) ||
+      firstLine(run.stderr) ||
+      firstLine(run.stdout);
     if (detail) {
       result.value = `${result.value} ${detail}`;
     }

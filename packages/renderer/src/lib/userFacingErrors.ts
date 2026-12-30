@@ -36,15 +36,26 @@ function isYoutubeBlocked(message: string): boolean {
 }
 
 /** Map a download failure onto the copy the renderer shows. `Download canceled.` stays exact. */
+export function sessionError(message: string): string | undefined {
+  return /^(YouTube requested (sign-in )?verification|Could not read the Firefox session|Close all Vivaldi windows|Windows could not unlock the Vivaldi session)/.test(
+    message,
+  )
+    ? message
+    : undefined;
+}
+
 export function userFacingDownloadError(message: string): string {
   const core = stripIpcInvokePrefix(message);
-  if (ALREADY_USER_FACING.has(core)) {
+  if (ALREADY_USER_FACING.has(core) || sessionError(core)) {
     return core;
   }
   if (core === MISSING_OUTPUT_FILE_FROM_MAIN) {
     return MISSING_OUTPUT_FILE_MESSAGE;
   }
-  if (isYoutubeBlocked(core)) {
+  if (
+    isYoutubeBlocked(core) ||
+    core.startsWith('YouTube refused this video because yt-dlp is out of date.')
+  ) {
     return YOUTUBE_BLOCKED_MESSAGE;
   }
   return GENERIC_DOWNLOAD_ERROR_MESSAGE;

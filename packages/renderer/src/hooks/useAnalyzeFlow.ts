@@ -3,14 +3,21 @@ import type { DiagnosticsReport } from '../maxframe-api.js';
 
 import { useState } from 'react';
 
-import { buildDiagnosticReport } from '@src/infrastructure/diagnostics/buildDiagnosticReport.js';
+import {
+  buildDiagnosticReport,
+  maskDiagnosticReport,
+} from '@src/infrastructure/diagnostics/buildDiagnosticReport.js';
 
 import { getDefaultOutputMode } from '../lib/appPreferences.js';
 import {
   countNonEmptyLines,
   firstNonEmptyLine,
 } from '../lib/firstNonEmptyLine.js';
-import { ANALYZE_FAILURE_MESSAGE } from '../lib/userFacingErrors.js';
+import {
+  ANALYZE_FAILURE_MESSAGE,
+  sessionError,
+  YOUTUBE_BLOCKED_MESSAGE,
+} from '../lib/userFacingErrors.js';
 
 type UseAnalyzeFlowOptions = {
   enqueueBulkText: (text: string) => void;
@@ -40,7 +47,7 @@ export function useAnalyzeFlow({
   async function fetchDiagnostics(): Promise<void> {
     try {
       const report = await window.maxframeApi.getDiagnostics();
-      setDiagnosticsReport(report);
+      setDiagnosticsReport(maskDiagnosticReport(report));
     } catch {
       // diagnostic fetch failure should not surface to user
     }
@@ -69,9 +76,16 @@ export function useAnalyzeFlow({
     try {
       const analysis = await window.maxframeApi.analyzeVideoUrl(urlToAnalyze);
       setResult(analysis);
-    } catch {
+    } catch (error) {
       setResult(undefined);
-      setError(ANALYZE_FAILURE_MESSAGE);
+      const message = error instanceof Error ? error.message : '';
+      setError(
+        message.startsWith(
+          'YouTube refused this video because yt-dlp is out of date.',
+        )
+          ? YOUTUBE_BLOCKED_MESSAGE
+          : (sessionError(message) ?? ANALYZE_FAILURE_MESSAGE),
+      );
       if (debugMode) {
         void fetchDiagnostics();
       }
