@@ -255,6 +255,35 @@ describe('quality report fail closed', () => {
     expect(markdown).not.toContain('ci-readiness.json is unreadable');
   });
 
+  it.each(['desktop-core', 'rust-checks'])(
+    'accepts INFO for %s only with a matching out-of-scope receipt and row',
+    (job) => {
+      const gates = passingGates();
+      const reason = 'No desktop app or desktop gate inputs changed';
+      gates[job] = {
+        ...gates[job],
+        status: 'INFO',
+        value: reason,
+        scope: { applicable: false, reason },
+      };
+      const report = buildReport({
+        needs: successfulNeeds(),
+        gates,
+        failures: [],
+        env: { GITHUB_SHA: 'abc' },
+      });
+      expect(displayOverall(report)).toBe('PASS');
+      expect(displayOverall({ ...report, desktopReceipts: {} })).toBe('FAIL');
+      expect(displayOverall({ ...report, sha: 'different' })).toBe('FAIL');
+      const receipt = report.desktopReceipts[job];
+      receipt.scope.applicable = true;
+      expect(displayOverall(report)).toBe('FAIL');
+      receipt.scope.applicable = false;
+      report.rows.find((row) => row.job === job).value = 'different';
+      expect(displayOverall(report)).toBe('FAIL');
+    },
+  );
+
   it('keeps overall PASS when mutation is INFO because no mutable source changed', () => {
     const gates = passingGates();
     gates['mutation-tests'] = buildGateReceipt({
