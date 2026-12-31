@@ -1,95 +1,97 @@
+<img src=".github/assets/maxframe-logo-icon.png" width="72" alt="" />
+
 # Maxframe
 
-![CI](https://github.com/joaobispo2077/maxframe/actions/workflows/ci.yml/badge.svg)
-![Release](https://github.com/joaobispo2077/maxframe/actions/workflows/release.yml/badge.svg)
-![Maxframe Logo](.github/assets/maxframe-logo.png)
+Download YouTube videos as **MP4 video** or **MP3 audio** on Windows. Compare resolution, frame rate, and download size before saving a file, or queue multiple links and let Maxframe work through them.
 
-Windows desktop app for transparent, high-quality video downloads. Tauri and Rust manage native operations, with a React and TypeScript UI.
+[**Download for Windows x64**](https://github.com/joaobispo2077/maxframe/releases/latest) · [Release history](CHANGELOG.md) · [Report a problem](https://github.com/joaobispo2077/maxframe/issues)
 
-## YouTube verification
+[![CI](https://github.com/joaobispo2077/maxframe/actions/workflows/ci.yml/badge.svg)](https://github.com/joaobispo2077/maxframe/actions/workflows/ci.yml)
+[![Release](https://github.com/joaobispo2077/maxframe/actions/workflows/release.yml/badge.svg)](https://github.com/joaobispo2077/maxframe/actions/workflows/release.yml)
 
-For Firefox, open Settings → YouTube sign-in → Use Firefox. Maxframe saves the browser choice and uses yt-dlp’s Firefox integration during YouTube analysis and downloads. No cookie export is required.
+## Choose a Windows build
 
-For Vivaldi, select Settings → YouTube sign-in → Use Vivaldi. Close Vivaldi completely before analyzing or downloading and keep it closed for the whole queue. Maxframe saves the browser preference and asks yt-dlp to read the local session directly for YouTube. No manual export is needed. Select Use anonymous access to turn this off.
+Open the [latest release](https://github.com/joaobispo2077/maxframe/releases/latest) and expand **Assets**. Both builds include yt-dlp and FFmpeg and use Microsoft Edge WebView2.
 
-To use a file instead, choose a private Netscape cookies file in Settings. That choice lasts for the current session.
+| Build     | File                                      | How to use it                                                                                                         |
+| --------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Installer | `Maxframe-<version>-win-x64.exe`          | Run the installer. It can install WebView2 if needed.                                                                 |
+| Portable  | `Maxframe-<version>-portable-win-x64.exe` | Save the executable in a writable folder and run it directly. Keep the adjacent `MaxframeData` folder when upgrading. |
 
-Maxframe tries anonymous access when the optional cookie path is empty, relative, missing, or points to a directory. Public videos can work without any configuration. YouTube may still require sign-in.
+The Windows builds are unsigned. To update Maxframe, download a new build from GitHub Releases.
 
-If YouTube requires sign-in, you can opt in to using your own dedicated YouTube cookies file in Netscape format. Set `$env:MAXFRAME_YOUTUBE_COOKIES = 'C:\private\youtube.txt'` in PowerShell before starting Maxframe. Use an absolute path to a private, writable copy outside this repository. yt-dlp can update the file. Keep it private like a password and never attach it to a report. Maxframe does not import browser cookies automatically. To disable this option, run `Remove-Item Env:MAXFRAME_YOUTUBE_COOKIES` and restart Maxframe.
+## Save a video or audio file
 
-## Windows development
+1. In **Analyze**, paste a YouTube video link and select **MP4 video** or **MP3 audio only**.
+2. Select **Check quality** to see the available formats and sizes.
+3. Choose the best available option or select **Download** beside a specific format. Pick where to save the file.
 
-Use Node.js 24.10 or newer, the Windows Rust MSVC toolchain, Visual Studio C++ Build Tools, and Microsoft Edge WebView2.
+An **≈** beside a size marks an estimate. If yt-dlp cannot report or estimate a size, Maxframe shows **Size unavailable**. For MP3, Maxframe shows the size of the source download. The converted audio file can be a different size.
+
+## Download a batch
+
+Paste one link per line in **Analyze**. **Check first link** previews the first video. To process every link, select the button that shows the count, such as **Add 3 to queue**.
+
+Reorder or remove items, then select **Start queue**. Maxframe uses the last save folder or asks you to choose one. If some downloads fail, use **Add failed links back to queue** to retry them without repeating completed downloads.
+
+A video link that includes a playlist downloads only that video. Paste individual links for the other videos you want.
+
+## If YouTube asks for verification
+
+Maxframe starts with anonymous access. To use a YouTube session, open **Settings → YouTube sign-in**.
+
+- **Use Firefox** lets yt-dlp read your Firefox session locally without a cookie export.
+- **Use Vivaldi** requires you to close Vivaldi, including background processes, before downloading. If the queue pauses, close Vivaldi and select **Start queue** again.
+- **Choose cookies file** accepts a private, writable Netscape-format file for the current session. Keep it outside the repository and never attach it to an issue or report.
+
+Maxframe remembers your browser choice. Select **Use anonymous access** to turn it off. You can also set `MAXFRAME_YOUTUBE_COOKIES` to an absolute file path before launch if no browser or anonymous preference is saved.
+
+## Troubleshooting
+
+- **A download stopped.** Select **Try again** to retry the same format. Maxframe checks GitHub for updates to the bundled yt-dlp on startup. Choose **Update yt-dlp** to download the official release. Maxframe verifies its SHA-256 checksum before using it. An explicit `YT_DLP_PATH` overrides managed updates.
+- **You need more detail.** Enable **Debug mode** in **Settings**, reproduce the problem, and select **Copy report**. Review URLs, paths, and error details before sharing the report. Turn debug mode off when finished.
+
+## Run from source
+
+Maxframe uses Rust and Tauri for native operations and React with TypeScript for the interface. On Windows x64, install Node.js 24.10 or newer, the Rust MSVC toolchain, Visual Studio C++ Build Tools, and Microsoft Edge WebView2.
+
+From the repository root, run the following in PowerShell.
 
 ```powershell
 npm ci
 npm start
 ```
 
-On launch Maxframe checks the official yt-dlp GitHub release for the bundled Windows tool. Choose **Update yt-dlp** to download the executable and verify its SHA-256 checksum before activation. An explicit YT_DLP_PATH overrides managed updates. The portable app stores updates in MaxframeData.
+`npm run dev` starts the same desktop app. Both commands stage yt-dlp and FFmpeg automatically. If Rust defaults to GNU, install the MSVC toolchain with `rustup toolchain install stable-x86_64-pc-windows-msvc`. The launcher selects it for Maxframe only.
 
-Both `npm start` and `npm run dev` launch the Tauri window and stage yt-dlp and FFmpeg automatically. If Windows defaults to GNU Rust, install the MSVC toolchain with `rustup toolchain install stable-x86_64-pc-windows-msvc`. The launcher selects it for Maxframe only.
+| Task                                  | Command                                |
+| ------------------------------------- | -------------------------------------- |
+| Check types and lint                  | `npm run typecheck` and `npm run lint` |
+| Run unit tests                        | `npm run test:unit`                    |
+| Test renderer components with Cypress | `npm run test:e2e`                     |
+| Build the installer                   | `npm run compile:win`                  |
+| Build the portable executable         | `npm run compile:win:portable`         |
 
-`npm run compile:win` creates the Windows installer in `dist/`. `npm run compile:win:portable` creates the portable executable, which runs directly and keeps its settings in `MaxframeData` beside the executable.
+### Windows desktop tests
 
-Install the desktop harness with `npm --prefix tests/desktop ci`. Run `npm run desktop:build:test` followed by `npm run test:desktop` to drive the Tauri window through the core desktop cases. Set `MAXFRAME_DESKTOP_SUITE=full` to include the additional Windows release cases. The native folder picker check needs an interactive Windows session.
+Run these commands in an interactive Windows session. The core suite drives the Tauri window through WebdriverIO and uses local media fixtures.
 
-- **Tests / CI without yt-dlp** — Set **`MAXFRAME_FAKE_VIDEO_METADATA=1`** so analyze uses deterministic in-memory metadata (default for the `unit-tests` job in `.github/workflows/ci.yml`).
-- **Optional real-tool smoke** — Use the manual/weekly workflow [yt-dlp smoke](.github/workflows/yt-dlp-smoke.yml) (`workflow_dispatch`, Mondays 07:00 UTC) when you want a maintainer-only check with network and upstream binaries (not part of default PR CI). It prints current ffmpeg/yt-dlp versions **and** downloads pinned yt-dlp `2025.08.11` to assert the analyze upgrade prompt.
+```powershell
+npm --prefix tests/desktop ci
+npm run desktop:build:test
+npm run test:desktop
+```
 
-## CI Workflows
+For the full suite, set `$env:MAXFRAME_DESKTOP_SUITE = 'full'` before the final command. See the [desktop test plan](docs/desktop-test-plan.md) for the cases and expected results.
 
-GitHub Actions workflows include:
+## Releases and quality checks
 
-- `CI` (`.github/workflows/ci.yml`)
-  - Validates PRs targeting `develop`, `release` and `main`. Desktop changes require the core Windows UI cases and Rust checks. Cypress covers the renderer and accessibility.
-  - Stryker remains required at 68 for applicable JavaScript and TypeScript changes. `CI readiness` checks the required results and their evidence. Download the desktop quality report from the run artifacts.
-- `Stryker full` (`.github/workflows/stryker-full.yml`) — weekly and manual **non-incremental** mutation run on `ubuntu-latest` (mitigates incremental drift after dependency-only changes).
-- `yt-dlp smoke (optional)` (`.github/workflows/yt-dlp-smoke.yml`) — weekly and manual; **not** on PRs. Current-tool version dump plus an integration smoke that pins yt-dlp `2025.08.11` and checks the outdated-extractor upgrade prompt against YouTube.
-- `Release` (`.github/workflows/release.yml`)
-  - Publishing requires CI readiness, the full Windows desktop suite, and smoke tests of the exact installer and portable artifacts that will ship.
-  - The release attaches the Windows installer and portable executable. One low-resolution video from the desktop run is retained as a GitHub Actions artifact for seven days.
-  - Uses [semantic-release](https://github.com/semantic-release/semantic-release) on the **`release`** branch with `release.config.mjs` (changelog, GitHub release, no npm publish, git-committed version bump).
-  - Requires a repository secret **`GH_TOKEN`**: a fine-grained or classic PAT with permission to push to `release`, create releases, and bypass branch protection if your rules block bot pushes (semantic-release commits `CHANGELOG.md`, `package.json`, and `package-lock.json`). The `release` job sets both `GH_TOKEN` and `GITHUB_TOKEN` to this value for GitHub API access.
+Changes move from feature branches through `develop`, `release`, and `main`. Desktop pull requests require the core Windows suite and Rust checks. Cypress covers the renderer and accessibility. The mutation threshold is 68% for applicable JavaScript and TypeScript changes.
 
-## GitFlow Branch Model
+The release workflow runs the full Windows suite and tests the exact installer and portable executable before publication. GitHub Actions retains desktop recordings for seven days. See the [quality gates](docs/maxframe-quality-gates.md) and [Windows release guide](docs/releasing-windows.md) for reports and packaging details.
 
-Promotion flow:
+### Maintainer checks
 
-`feature/* -> dev -> release -> main`
-
-- `main`: production branch
-- `release`: UAT branch and release tag source
-- `dev`: stable integration branch
-- `feature/*`: feature development branches
-
-### Required checks (recommended branch protection)
-
-Recommended required checks:
-
-- `Typecheck`
-- `Unit Tests`
-- `E2E Tests (Cypress Component)` for:
-  - `dev -> release`
-  - `release -> main`
-
-## Local Commands (same as CI)
-
-Use **Node.js 24.10+** locally (required by **semantic-release v25** and matched in GitHub Actions).
-
-- `npm run typecheck`
-- `npm run test:unit`
-- `npm run test:e2e`
-- `npm run test:mutation` (strict full baseline — all `src/**`, static mutants run)
-- `npm run test:mutation:incremental` (strict incremental; cache: `reports/stryker-incremental.json`)
-- `npm run test:mutation:pr` (PR fast profile — mirrors promotion PR CI)
-- `npm run test:mutation:pr:incremental` (PR fast incremental; cache: `reports/stryker-incremental.pr.json`)
-- `npm run lint`
-- `npm run release:local` (local semantic-release with `--no-ci`; CI uses `npm run release`)
-
-## Troubleshooting CI
-
-- If Cypress fails due to environment dependencies, confirm Linux packages in `ci.yml` match your Cypress/Electron version.
-- If the release workflow fails, confirm `GH_TOKEN` is set and has sufficient scope, and that commits on `release` follow [Conventional Commits](https://www.conventionalcommits.org/) so semantic-release can infer the next version.
-- If peer dependency conflicts appear in CI install, check lockfile consistency before merges.
+- Run `npm run test:mutation:pr` for the pull request profile or `npm run test:mutation` for the full suite. The [scheduled mutation workflow](.github/workflows/stryker-full.yml) runs the full suite without an incremental cache.
+- Use the [Windows smoke workflow](.github/workflows/installer-smoke.yml) to verify both packages without publishing. The separate [yt-dlp smoke workflow](.github/workflows/yt-dlp-smoke.yml) tests against YouTube and needs network access.
+- [Release automation](.github/workflows/release.yml) uses semantic-release and the repository secret `GH_TOKEN` to publish GitHub assets and commit the version and changelog to `release`. It does not publish an npm package.
