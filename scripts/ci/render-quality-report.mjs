@@ -7,8 +7,9 @@ import {
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { REQUIRED_JOBS } from './check-ci-readiness.mjs';
+import { REQUIRED_JOBS, gateFailures } from './check-ci-readiness.mjs';
 import { withQualityGateHeader } from './comment-header.mjs';
+import { desktopScopeInfo } from './desktop-gate-policy.mjs';
 import {
   BLOCK_GATES,
   INFO_GATES,
@@ -49,6 +50,7 @@ function passIsComplete(report) {
   if (!Array.isArray(report.requiredJobs) || !Array.isArray(report.rows))
     return false;
   if (!isObject(report.jobs)) return false;
+  const outOfScope = new Map();
   for (const job of REQUIRED_JOBS) {
     if (!report.requiredJobs.includes(job)) return false;
     const entry = report.jobs[job];
@@ -62,13 +64,33 @@ function passIsComplete(report) {
       if (!unchanged || !text) return false;
       continue;
     }
+    if (entry.gate.status === 'INFO') {
+      const receipt = report.desktopReceipts?.[job];
+      if (
+        !desktopScopeInfo(job, receipt) ||
+        receipt.status !== 'INFO' ||
+        gateFailures(job, receipt, report.sha).length > 0
+      )
+        return false;
+      outOfScope.set(job, receipt.scope.reason);
+      continue;
+    }
     if (entry.gate.status !== 'PASS') return false;
   }
   for (const spec of BLOCK_GATES) {
-    const row = report.rows.find(
-      (item) => item?.job === spec.job && item?.mode === 'BLOCK',
-    );
-    if (!row || row.status !== 'PASS' || !row.value) return false;
+    const rows = report.rows.filter((item) => item?.job === spec.job);
+    if (rows.length !== 1) return false;
+    const [row] = rows;
+    if (outOfScope.has(spec.job)) {
+      if (
+        row.mode !== 'INFO' ||
+        row.status !== 'INFO' ||
+        row.value !== outOfScope.get(spec.job)
+      )
+        return false;
+    } else if (row.mode !== 'BLOCK' || row.status !== 'PASS' || !row.value) {
+      return false;
+    }
   }
   for (const spec of INFO_GATES) {
     const row = report.rows.find((item) => item?.job === spec.job);
