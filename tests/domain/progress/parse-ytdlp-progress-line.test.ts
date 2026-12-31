@@ -16,6 +16,19 @@ describe('parseYtdlpProgressLine', () => {
       });
     });
 
+    it('parses fragment progress without losing the estimated size marker', () => {
+      const result = parseYtdlpProgressLine(
+        '[download]  25.3% of ~ 350.30KiB at   11.08KiB/s ETA 00:00 (frag 1/8)',
+      );
+      expect(result).toEqual({
+        percent: 25.3,
+        speedLabel: '11.08KiB/s',
+        etaLabel: '00:00',
+        sizeLabel: '~ 350.30KiB',
+        stage: 'downloading',
+      });
+    });
+
     it('parses a progress line with leading spaces in percent', () => {
       const result = parseYtdlpProgressLine(
         '[download]   1.0% of   50.00MiB at    1.23MiB/s ETA 00:40',

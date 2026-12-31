@@ -111,6 +111,7 @@ export function AnalyzeView({
           type="button"
           variant="outline"
           colorPalette="purple"
+          data-testid="add-to-queue"
           onClick={analyze.handleAddToQueue}
           disabled={!analyze.canAddToQueue}
         >

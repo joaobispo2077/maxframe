@@ -14,8 +14,9 @@ export type YtdlpProgressEvent = {
 };
 
 // [download]  10.5% of  100.00MiB at    5.00MiB/s ETA 00:15
+// Fragmented downloads put ~ before an estimated total size.
 const PROGRESS_RE =
-  /^\[download\]\s+([\d.]+)%\s+of\s+([\d.]+\s*\S+)\s+at\s+([\d.]+\s*\S+\/s)\s+ETA\s+(\d+:\d+)/;
+  /^\[download\]\s+([\d.]+)%\s+of\s+((?:~\s*)?[\d.]+\s*\S+)\s+at\s+([\d.]+\s*\S+\/s)\s+ETA\s+(\d+:\d+)/;
 
 // [download] 100% of  100.00MiB in 00:20 at   5.12MiB/s
 const COMPLETION_RE =

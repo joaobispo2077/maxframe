@@ -23,7 +23,6 @@ import {
   flattenKnip,
 } from '../../scripts/ci/check-deadcode.mjs';
 import { evaluateDuplication } from '../../scripts/ci/check-duplication.mjs';
-import { evaluateElectronSecurity } from '../../scripts/ci/check-electron-security.mjs';
 import { evaluateDependencyTree } from '../../scripts/ci/check-find-dupes.mjs';
 import {
   allowKey,
@@ -213,23 +212,25 @@ describe('other blocking gates', () => {
     expect(evaluateDependencyTree(null).status).toBe('UNKNOWN');
   });
 
-  it('fails Electron windows that are not sandboxed', () => {
-    const bad = evaluateElectronSecurity([
-      {
-        path: 'packages/main/src/modules/WindowManager.ts',
-        text: 'new BrowserWindow({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: false } })',
-      },
-    ]);
-    expect(bad.status).toBe('FAIL');
-    expect(bad.value).toContain('sandbox');
-    const good = evaluateElectronSecurity([
-      {
-        path: 'packages/main/src/modules/WindowManager.ts',
-        text: 'new BrowserWindow({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } })',
-      },
-    ]);
-    expect(good.status).toBe('PASS');
-    expect(evaluateElectronSecurity([]).status).toBe('UNKNOWN');
+  it('rejects remote access to the Tauri main window', () => {
+    const root = mkdtempSync(join(tmpdir(), 'tauri-boundary-'));
+    const dir = join(root, 'src-tauri');
+    mkdirSync(join(dir, 'capabilities'), { recursive: true });
+    const capability = 'capabilities/main.json';
+    for (const name of ['tauri.conf.json', 'tauri.bundle.json', capability])
+      writeFileSync(join(dir, name), readFileSync(join('src-tauri', name)));
+    const run = () =>
+      execFileSync(
+        process.execPath,
+        [join(process.cwd(), 'scripts/ci/check-tauri-boundary.mjs')],
+        { cwd: root, stdio: 'pipe' },
+      );
+    expect(run().toString()).toContain('Tauri boundary:');
+    const path = join(dir, capability);
+    const settings = JSON.parse(readFileSync(path, 'utf8'));
+    settings.remote = { urls: ['https://example.invalid'] };
+    writeFileSync(path, JSON.stringify(settings));
+    expect(run).toThrow(/local main-window content/);
   });
 
   it('fails a new function over the CRAP line and passes an allowlisted one', () => {

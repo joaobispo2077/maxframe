@@ -20,6 +20,7 @@ export default defineConfig({
       'packages/renderer/tests/**/*.test.ts',
       'packages/renderer/tests/**/*.test.tsx',
     ],
+    exclude: ['**/node_modules/**', '**/dist/**', 'tests/integration/**'],
     environmentMatchGlobs: [['tests/**', 'node']],
   },
 });

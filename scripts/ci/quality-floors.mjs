@@ -73,9 +73,6 @@ export const A11Y_SERIOUS_MAX = 1;
 
 export const MUTATION_SURVIVOR_LIMIT = 10;
 
-export const ELECTRON_SECURITY_FLOOR =
-  'contextIsolation true, nodeIntegration false, sandbox true';
-
 export function coverageFloorLabel(floors = COVERAGE_FLOORS) {
   return `statements ${floors.statements}, branches ${floors.branches}, functions ${floors.functions}, lines ${floors.lines}`;
 }

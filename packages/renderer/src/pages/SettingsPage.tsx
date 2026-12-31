@@ -23,12 +23,15 @@ import { YTDLP_LAUNCH_CHECK_DISCLOSURE } from '@src/domain/ytdlp/ytdlpUpdatePoli
 
 import { PanelCard } from '../components/PanelCard.js';
 import {
+  getDebugModePreference,
+  setDebugModePreference,
   getLastOutputFolder,
   setDefaultOutputMode,
   type OutputMode,
 } from '../lib/appPreferences.js';
 
 type SettingsPageProps = {
+  onDebugModeChange?: (enabled: boolean) => void;
   onBack?: () => void;
   embedded?: boolean;
   defaultOutputMode?: OutputMode;
@@ -44,6 +47,7 @@ type SettingsPageProps = {
  * App preferences shell (paths, behavior). Filled in as settings are implemented.
  */
 export function SettingsPage({
+  onDebugModeChange,
   onBack,
   embedded = false,
   defaultOutputMode = 'mp4',
@@ -54,9 +58,7 @@ export function SettingsPage({
   showYtdlpCheckNow = false,
   onCheckYtdlpNow,
 }: SettingsPageProps) {
-  const [debugMode, setDebugModeState] = useState(
-    () => localStorage.getItem('maxframe.debugMode') === 'true',
-  );
+  const [debugMode, setDebugModeState] = useState(getDebugModePreference);
   const [logPath, setLogPath] = useState<string | null>(null);
   const lastOutputFolder = getLastOutputFolder();
 
@@ -67,7 +69,8 @@ export function SettingsPage({
   function toggleDebugMode() {
     const next = !debugMode;
     setDebugModeState(next);
-    localStorage.setItem('maxframe.debugMode', String(next));
+    setDebugModePreference(next);
+    onDebugModeChange?.(next);
     void window.maxframeApi.setDebugMode(next);
   }
 
@@ -147,6 +150,7 @@ export function SettingsPage({
 
       <Box borderTopWidth="1px" borderColor="border" pt={4}>
         <VStack align="stretch" gap={3}>
+          <YouTubeSettings />
           <Heading size="sm">Developer</Heading>
           <HStack justify="space-between" align="center">
             <VStack align="start" gap={0}>
@@ -317,5 +321,99 @@ function YtdlpVersionSetting({
         </Button>
       ) : null}
     </Box>
+  );
+}
+
+const signInStatus = {
+  anonymous: 'Using anonymous access',
+  firefox: 'Using Firefox for YouTube',
+  vivaldi: 'Using Vivaldi for YouTube',
+  file: 'Cookies file selected for this session',
+};
+
+function YouTubeSettings() {
+  const cookies = window.maxframeApi.youtubeCookies;
+  const [selected, setSelected] =
+    useState<keyof typeof signInStatus>('anonymous');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+
+  useEffect(() => {
+    void cookies?.('status')
+      .then(setSelected)
+      .catch(() => setProblem('Could not check the cookies file.'));
+  }, [cookies]);
+
+  async function changeCookies(
+    action: 'choose' | 'clear' | 'vivaldi' | 'firefox',
+  ) {
+    if (!cookies) return;
+    setBusy(true);
+    setProblem('');
+    try {
+      setSelected(await cookies(action));
+    } catch {
+      setProblem(
+        action === 'choose'
+          ? 'Select a readable, writable Netscape cookies.txt file for YouTube.'
+          : 'Could not save your YouTube preference.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!cookies) return null;
+  return (
+    <VStack align="stretch" gap={2}>
+      <Heading size="sm">YouTube sign-in</Heading>
+      <Text fontSize="sm" role="status">
+        {signInStatus[selected]}
+      </Text>
+      <Text fontSize="xs" color="fg.muted">
+        {selected === 'vivaldi' && 'Close Vivaldi before starting a batch. '}{' '}
+        Maxframe remembers your browser choice and yt-dlp reads its cookies
+        directly. No export is required. Keep any manually selected cookies file
+        private.
+      </Text>
+      <HStack flexWrap="wrap">
+        {selected !== 'firefox' && (
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() => void changeCookies('firefox')}
+          >
+            Use Firefox
+          </Button>
+        )}
+        {selected !== 'vivaldi' && (
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() => void changeCookies('vivaldi')}
+          >
+            Use Vivaldi
+          </Button>
+        )}
+        <Button
+          size="sm"
+          disabled={busy}
+          onClick={() => void changeCookies('choose')}
+        >
+          Choose cookies file
+        </Button>
+        {selected !== 'anonymous' && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void changeCookies('clear')}
+          >
+            Use anonymous access
+          </Button>
+        )}
+      </HStack>
+      {problem && <Text role="alert">{problem}</Text>}
+    </VStack>
   );
 }

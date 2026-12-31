@@ -86,7 +86,8 @@ function runAuditScript(report: unknown, npmExit: number) {
     env: {
       ...process.env,
       PATH: `${bin}:${process.env.PATH ?? ''}`,
-      AUDIT_FIXTURE: fixture,
+      AUDIT_JSON: fixture,
+      AUDIT_DESKTOP_JSON: fixture,
       AUDIT_NPM_EXIT: String(npmExit),
       GATE_RESULT: resultPath,
     },
@@ -127,7 +128,8 @@ describe('dependency audit gate script', () => {
     const { result, written } = runAuditScript(report, 0);
     expect(result.status).not.toBe(0);
     expect(written.status).toBe('FAIL');
-    expect(written.value).toContain('1 critical is above 0');
+    expect(written.value).toContain('root 1 critical');
+    expect(written.value).toContain('desktop 1 critical');
   });
 
   it('fails a legacy advisories entry with critical severity', () => {

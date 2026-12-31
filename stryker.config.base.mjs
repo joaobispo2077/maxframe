@@ -17,6 +17,14 @@ export const strykerBaseConfig = {
   },
   reporters: ['html', 'json', 'clear-text', 'progress'],
   tempDirName: '.stryker-tmp',
+  ignorePatterns: [
+    'coverage/**',
+    'dist/**',
+    'reports/**',
+    'src-tauri/binaries/**',
+    'src-tauri/target/**',
+    'tests/desktop/**',
+  ],
   coverageAnalysis: 'perTest',
   thresholds: {
     high: 80,

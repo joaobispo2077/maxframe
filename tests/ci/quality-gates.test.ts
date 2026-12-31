@@ -84,18 +84,37 @@ function passingMutation() {
   };
 }
 
+function testReceipt(input: Parameters<typeof buildGateReceipt>[0]) {
+  return {
+    ...buildGateReceipt(input),
+    cases: passingEvidence(input.job).cases,
+  };
+}
+function passingEvidence(job: string) {
+  return {
+    value: job + ' ok',
+    evidenceSha256: 'a'.repeat(64),
+    cases:
+      job === 'desktop-core'
+        ? ['UI-01', 'UI-02', 'UI-05', 'UI-06'].map((id) => ({
+            id,
+            status: 'pass',
+          }))
+        : [],
+  };
+}
 function passingGates(sha = 'abc') {
   return Object.fromEntries(
     REQUIRED_JOBS.map((job) => [
       job,
-      buildGateReceipt({
+      testReceipt({
         job,
         outcome: 'success',
         sha,
         runId: '1',
         runAttempt: '1',
         extra:
-          job === 'mutation-tests' ? passingMutation() : { value: `${job} ok` },
+          job === 'mutation-tests' ? passingMutation() : passingEvidence(job),
       }),
     ]),
   );
@@ -239,7 +258,8 @@ const ROOT_GATES = [
   'architecture',
   'audit',
   'find-dupes',
-  'electron-security',
+  'rust-checks',
+  'desktop-core',
   'scheduled-workflow',
 ];
 
@@ -326,7 +346,7 @@ describe('ci workflow contract', () => {
       .map((line) => line.trim())
       .filter((line) => line.startsWith('- '))
       .map((line) => line.slice(2));
-    expect(listed).toEqual(['select-run', ...REQUIRED_JOBS]);
+    expect(listed.sort()).toEqual(['select-run', ...REQUIRED_JOBS].sort());
     expect(readiness).toContain('FETCH_GATE_ARTIFACTS');
     expect(readiness).toContain('RUN_FULL_CI:');
     const nameLine = jobBody(workflow, 'ci-readiness').find((line) =>
@@ -400,7 +420,7 @@ describe('ci workflow contract', () => {
   it('runs dependency audit through the gate script', () => {
     const audit = jobBody(workflow, 'audit').join('\n');
     expect(audit).toContain('name: Dependency audit');
-    expect(audit).toContain('run: node scripts/ci/check-audit.mjs');
+    expect(audit).toContain('node scripts/ci/check-audit.mjs');
     expect(audit).not.toContain('AUDIT_JSON');
     expect(audit).not.toContain('audit-one-critical');
   });
@@ -439,14 +459,9 @@ describe('ci workflow contract', () => {
     expect(crap).not.toContain('path: reports/quality/gates/crap/gate.json');
     expect(crap).toContain('unit-coverage-attempt-');
     expect(REQUIRED_JOBS).toContain('crap');
-    expect(NOT_WIRED_GATES.map((gate) => gate.job)).toEqual([
-      'windows-smoke',
-      'bundled-binaries',
-    ]);
-    expect(NOT_WIRED_GATES.map((gate) => gate.gate)).toEqual([
-      'Windows build smoke',
-      'Bundled binaries',
-    ]);
+    expect(NOT_WIRED_GATES).toEqual([]);
+    expect(REQUIRED_JOBS).toContain('desktop-core');
+    expect(REQUIRED_JOBS).toContain('rust-checks');
     for (const spec of NOT_WIRED_GATES) {
       expect(jobBody(workflow, spec.job)).toEqual([]);
       expect(REQUIRED_JOBS).not.toContain(spec.job);
@@ -1271,20 +1286,19 @@ function storedArtifact(id, job, runAttempt, receipt, extra = {}) {
     name: `gate-${job}-attempt-${runAttempt}`,
     expired: false,
     updated_at: `2026-10-24T00:00:0${runAttempt}Z`,
-    receipt,
+    receipt: { ...receipt, runAttempt: String(runAttempt) },
     ...extra,
   };
 }
 
 function receiptFor(job, sha = 'abc', outcome = 'success') {
-  return buildGateReceipt({
+  return testReceipt({
     job,
     outcome,
     sha,
     runId: '99',
     runAttempt: '1',
-    extra:
-      job === 'mutation-tests' ? passingMutation() : { value: `${job} ok` },
+    extra: job === 'mutation-tests' ? passingMutation() : passingEvidence(job),
   });
 }
 

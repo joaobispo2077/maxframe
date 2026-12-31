@@ -1,16 +1,9 @@
 import type { YtdlpProgressEvent } from '@src/domain/progress/parseYtdlpProgressLine.js';
 
 import {
-  applyParsedProgress,
   createEmptyQueueModel,
   enqueueJobs,
-  markJobCancelled,
-  markJobComplete,
-  markJobFailed,
   setActiveJobId,
-  setDownloadStarted,
-  setJobAnalysis,
-  setJobFormatChoice,
 } from '@src/domain/download-queue/model.js';
 import { queueReducer, type QueueAction } from '@ui/hooks/useDownloadQueue';
 import { describe, expect, it } from 'vitest';
