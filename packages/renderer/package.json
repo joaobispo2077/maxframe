@@ -11,12 +11,14 @@
     "preview": "vite preview",
     "test:unit": "vitest run",
     "test:unit:coverage": "vitest run --coverage --coverage.reporter=json-summary --coverage.reporter=cobertura",
-    "test:unit:watch": "vitest"
+    "test:unit:watch": "vitest",
+    "typecheck": "tsc -b --pretty false"
   },
   "dependencies": {
     "@chakra-ui/react": "^3.35.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@tauri-apps/api": "^2.0.0",
     "framer-motion": "^12.38.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4"

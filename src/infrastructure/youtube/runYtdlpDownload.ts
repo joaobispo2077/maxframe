@@ -9,6 +9,7 @@ import {
   flushYtdlpStreamLines,
 } from './feedYtdlpStreamLines.js';
 import { socialCompatibleMp4YtdlpArgPairs } from './socialCompatibleMp4Policy.js';
+import { withYtdlpTlsArgs } from './ytdlpTlsArgs.js';
 
 function prependYtdlpArgPairs(
   args: string[],
@@ -82,7 +83,7 @@ function attachLineStream(
 export async function runYtdlpDownload(
   params: YtdlpDownloadParams,
 ): Promise<void> {
-  const args: string[] = [
+  const args: string[] = withYtdlpTlsArgs([
     '--no-warnings',
     '--no-playlist',
     // Piped stdout is not a TTY; newline-terminated progress is easier to parse.
@@ -91,7 +92,7 @@ export async function runYtdlpDownload(
     params.formatSelector,
     '-o',
     params.outputTemplate,
-  ];
+  ]);
   if (params.mergeOutputFormat === 'mp4') {
     prependYtdlpArgPairs(args, socialCompatibleMp4YtdlpArgPairs());
   } else if (params.mergeOutputFormat) {

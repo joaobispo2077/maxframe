@@ -1,4 +1,4 @@
-import type { DiagnosticsReport } from '@src/interface/ipc/getDiagnosticsHandler.js';
+import type { DiagnosticsReport } from '@ui/maxframe-api.js';
 
 import {
   buildDiagnosticReport,

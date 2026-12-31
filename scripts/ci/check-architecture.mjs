@@ -1,15 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { createHash } from 'node:crypto';
 
+import { localNodeBin } from './local-node-bin.mjs';
 import { finishGate } from './write-result.mjs';
 
 export const ARCHITECTURE_CONTRACTS = [
   'domain-does-not-import-infrastructure',
-  'renderer-does-not-import-main',
+  'renderer-uses-tauri-bridge',
   'renderer-does-not-import-node',
 ];
 
@@ -66,8 +67,8 @@ function isDirectRun() {
 }
 
 if (isDirectRun()) {
-  const bin = join(process.cwd(), 'node_modules', '.bin', 'depcruise');
-  if (!existsSync(bin)) {
+  const bin = localNodeBin('dependency-cruiser', 'depcruise');
+  if (!bin) {
     process.exit(
       finishGate('architecture', {
         status: 'UNKNOWN',
@@ -78,15 +79,15 @@ if (isDirectRun()) {
     );
   }
   const run = spawnSync(
-    bin,
+    process.execPath,
     [
+      bin,
       '--config',
       '.dependency-cruiser.mjs',
       '--output-type',
       'json',
       'src',
       'packages/renderer/src',
-      'packages/main/src',
     ],
     { encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 },
   );
@@ -97,6 +98,9 @@ if (isDirectRun()) {
     report = null;
   }
   const result = evaluateArchitecture(report);
+  if (!report && (run.error || run.stderr)) {
+    console.error(run.error?.message || run.stderr.trim());
+  }
   if (run.stdout) {
     const evidencePath = join(
       'reports/quality/evidence',

@@ -14,6 +14,8 @@ type InitialAppState = {
 };
 
 type QualityOption = {
+  downloadBytes?: number;
+  estimatedSize?: boolean;
   formatId: string;
   container: string;
   resolutionLabel: string;
@@ -85,6 +87,15 @@ type MaxframeApi = {
   getDiagnostics: () => Promise<DiagnosticsReport>;
   getLogPath: () => Promise<string>;
   showItemInFolder: (filePath: string) => Promise<void>;
+  youtubeCookies?: (
+    action: 'status' | 'choose' | 'clear' | 'vivaldi' | 'firefox',
+  ) => Promise<'anonymous' | 'file' | 'vivaldi' | 'firefox'>;
+  windowControls?: {
+    minimize: () => Promise<void>;
+    toggleMaximize: () => Promise<void>;
+    close: () => Promise<void>;
+    startDragging: () => Promise<void>;
+  };
   getYtdlpUpdateStatus?: () => Promise<YtdlpUpdateView>;
   subscribeYtdlpUpdate?: (
     listener: (view: YtdlpUpdateView) => void,

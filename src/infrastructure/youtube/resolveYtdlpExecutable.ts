@@ -5,7 +5,6 @@ import { join } from 'node:path';
 
 import { readBundledYtdlpVersion } from './readBundledYtdlpVersion.js';
 import { selectUpdatedYtdlp } from './selectUpdatedYtdlp.js';
-import { readYtdlpUserDataDir } from './ytdlpUserDataDir.js';
 
 type ProcessWithResources = NodeJS.Process & {
   resourcesPath?: string;
@@ -60,8 +59,7 @@ function envExecutable(
 function resolveWithoutEnv(overrides: ResolveYtdlpOverrides): YtdlpResolution {
   const platform = overrides.platform ?? process.platform;
   const exists = overrides.exists ?? existsSync;
-  const userDataDir =
-    'userDataDir' in overrides ? overrides.userDataDir : readYtdlpUserDataDir();
+  const userDataDir = overrides.userDataDir;
   const bundled = findBundledExecutable(overrides, exists);
   const bundledVersion = bundledVersionOf(bundled, overrides);
   const updated = selectUpdatedYtdlp({

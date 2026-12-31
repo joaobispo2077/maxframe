@@ -10,8 +10,8 @@ export default defineConfig({
     alias: {
       // Mirrors the @src alias in the root vitest.config.ts so renderer
       // code can import domain utilities without deep relative paths.
-      '@src': resolve(__dirname, '../../src'),
-      '@ui': resolve(__dirname, 'src'),
+      '@src': resolve(import.meta.dirname, '../../src'),
+      '@ui': resolve(import.meta.dirname, 'src'),
     },
   },
   test: {

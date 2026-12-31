@@ -2,14 +2,14 @@
 
 Maxframe uses a normal root `src/` folder for core application code.
 
-Electron is an accepted platform dependency and acts as an outer adapter boundary.
+The React renderer runs in Tauri. Rust owns the native application boundary.
 
 ## Layer Layout
 
 - `src/domain`: pure business rules and policies
 - `src/application`: use cases and ports
 - `src/infrastructure`: implementations for external tools/services (ffmpeg, axios, filesystem)
-- `src/interface`: adapters for delivery mechanisms (Electron IPC, UI mappers)
+- `src/interface`: TypeScript analysis adapters for fixture tests
 - `src/shared`: cross-layer primitives and shared contracts
 
 ## Dependency Rule
@@ -24,11 +24,11 @@ Disallowed:
 - `domain` importing from any outer layer
 - `application` importing from `interface` or `infrastructure`
 
-## Electron Boundary
+## Tauri boundary
 
-- Electron `main` + `preload` remain platform adapters.
-- They call into `src/interface`/`src/application` and do not own core business policy.
-- Renderer UI stays framework-specific, but app rules remain in `src/domain` and `src/application`.
+- Only packages/renderer/src/lib/tauriApi.ts imports Tauri commands and events. Renderer components use the typed Maxframe API.
+- src-tauri/src/app.rs manages windows, dialogs, diagnostics and cancellation. The media, tools and process modules handle media selection, local tools and child processes.
+- The renderer shares the TypeScript queue and progress models in src/domain. The TypeScript media adapters support tests and do not ship as a second desktop runtime.
 
 ## Mutation testing scope
 

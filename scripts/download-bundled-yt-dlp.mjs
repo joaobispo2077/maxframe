@@ -4,10 +4,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** Pinned stable release. Hashes come from that release's SHA2-256SUMS. */
-export const YT_DLP_VERSION = '2026.08.19';
+export const YT_DLP_VERSION = '2026.12.12';
 export const YT_DLP_ASSET_NAME = 'yt-dlp.exe';
 export const YT_DLP_SHA256 =
-  '66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a';
+  '4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6';
 
 const OFFICIAL_RELEASE_PREFIX =
   'https://github.com/yt-dlp/yt-dlp/releases/download/';

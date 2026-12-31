@@ -9,7 +9,10 @@ import { useAppNavigation } from './hooks/useAppNavigation.js';
 import { useDownloadQueue } from './hooks/useDownloadQueue.js';
 import { useQueueRunner } from './hooks/useQueueRunner.js';
 import { useYtdlpUpdate } from './hooks/useYtdlpUpdate.js';
-import { setDefaultOutputMode } from './lib/appPreferences.js';
+import {
+  getDebugModePreference,
+  setDefaultOutputMode,
+} from './lib/appPreferences.js';
 import { PAGE_SUBTITLES } from './lib/pageSubtitles.js';
 import { YOUTUBE_BLOCKED_MESSAGE } from './lib/userFacingErrors.js';
 import { SettingsPage } from './pages/SettingsPage.js';
@@ -32,9 +35,7 @@ function App() {
     padLeft: 0,
     padRight: 0,
   });
-  const [debugMode] = useState(
-    () => localStorage.getItem('maxframe.debugMode') === 'true',
-  );
+  const [debugMode, setDebugMode] = useState(getDebugModePreference);
   const [downloadFailed, setDownloadFailed] = useState(false);
 
   const queue = useDownloadQueue();
@@ -117,6 +118,7 @@ function App() {
         <QueueView
           queue={queue}
           runner={{
+            error: runner.error,
             running: runner.running,
             canStart:
               queue.model.jobs.length > 0 &&
@@ -130,6 +132,7 @@ function App() {
       {activeTab === 'settings' ? (
         <SettingsPage
           embedded
+          onDebugModeChange={setDebugMode}
           defaultOutputMode={analyze.outputMode}
           onDefaultOutputModeChange={(mode) => {
             setDefaultOutputMode(mode);

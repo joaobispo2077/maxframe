@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "binaries/yt-dlp.exe": "media/yt-dlp.exe",
+      "binaries/ffmpeg.exe": "media/ffmpeg.exe"
+    }
+  }
+}

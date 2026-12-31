@@ -5,6 +5,7 @@ import {
   canReorderJob,
   createEmptyQueueModel,
   enqueueJobs,
+  failedQueueUrls,
   markJobCancelled,
   markJobComplete,
   markJobFailed,
@@ -31,6 +32,21 @@ function sampleProgress(): QueueJob['progress'] {
 }
 
 describe('downloadQueueModel', () => {
+  it('requeues only the latest failures without duplicating active jobs', () => {
+    const model = createEmptyQueueModel();
+    const job = (submittedUrl: string, terminal: QueueJob['terminal']) =>
+      ({ submittedUrl, terminal }) as QueueJob;
+    model.historyJobs = [
+      job('a', 'failed'),
+      job('a', 'failed'),
+      job('b', 'failed'),
+      job('b', 'complete'),
+      job('c', 'cancelled'),
+      job('d', 'failed'),
+    ];
+    model.jobs = [job('d', undefined)];
+    expect(failedQueueUrls(model)).toEqual(['a']);
+  });
   beforeEach(() => {
     vi.restoreAllMocks();
   });
@@ -330,7 +346,6 @@ describe('downloadQueueModel', () => {
   });
 
   it('markComplete trims history past HISTORY_CAP', () => {
-    const i = 0;
     const empty = createEmptyQueueModel();
     let m = empty;
     for (let k = 0; k < 52; k++) {

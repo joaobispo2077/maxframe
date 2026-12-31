@@ -30,10 +30,9 @@ export function AppShell({
       <TitleBar {...titleBarInset} />
       <Box
         pt={titleBarInset.height > 0 ? `${titleBarInset.height}px` : undefined}
-        py={{ base: 6, md: 10 }}
         px={4}
       >
-        <Container maxW="960px">
+        <Container maxW="960px" py={{ base: 6, md: 10 }}>
           <PanelCard>
             <VStack gap={6} align="stretch">
               <PageHeader

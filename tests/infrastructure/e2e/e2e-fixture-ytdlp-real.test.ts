@@ -122,7 +122,7 @@ describe('real yt-dlp fixture file URL', () => {
         timeout: 30_000,
         windowsHide: true,
       }),
-    ).rejects.toThrow(/not a valid URL/);
+    ).rejects.toThrow(/not a valid URL|Unsupported url scheme/i);
 
     await expect(
       execFileAsync(executable, ['-J', FILE_URL], {

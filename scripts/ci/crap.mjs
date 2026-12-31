@@ -43,12 +43,7 @@ export function readReportedComplexity(message) {
 }
 
 function walkSources(root) {
-  const roots = [
-    'src',
-    'packages/main/src',
-    'packages/renderer/src',
-    'packages/preload/src',
-  ];
+  const roots = ['src', 'packages/renderer/src'];
   const files = [];
   const visit = (dir) => {
     let entries = [];
@@ -263,6 +258,8 @@ export async function measureFunctions(root = process.cwd(), coverage = null) {
       }
       const parsed = read.parsed;
       const line = message.line ?? 0;
+      // The coverage range can extend beyond the AST declaration.
+      const declaration = astRange(spans, line);
       const range = functionRange(fileCov, spans, line);
       if (!range) {
         parseErrors.push(
@@ -275,7 +272,12 @@ export async function measureFunctions(root = process.cwd(), coverage = null) {
             fileCov,
             range.start,
             range.end,
-            spans.filter((span) => span.function),
+            spans.filter(
+              (span) =>
+                span.function &&
+                (span.start !== declaration?.start ||
+                  span.end !== declaration?.end),
+            ),
           )
         : null;
       const crap =

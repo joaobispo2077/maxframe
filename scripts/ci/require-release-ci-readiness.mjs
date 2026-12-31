@@ -600,9 +600,14 @@ function readReportFromZip(bytes) {
   const zipPath = join(dir, 'artifact.zip');
   try {
     writeFileSync(zipPath, Buffer.from(bytes));
-    const stdout = execFileSync('unzip', ['-p', zipPath, 'ci-readiness.json'], {
-      encoding: 'utf8',
-    });
+    const win = process.platform === 'win32';
+    const stdout = execFileSync(
+      win ? 'tar.exe' : 'unzip',
+      [win ? '-xOf' : '-p', zipPath, 'ci-readiness.json'],
+      {
+        encoding: 'utf8',
+      },
+    );
     return JSON.parse(stdout);
   } catch (error) {
     if (error instanceof SyntaxError) {
