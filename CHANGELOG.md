@@ -1,3 +1,25 @@
+# [1.12.0](https://github.com/joaobispo2077/maxframe/compare/v1.11.0...v1.12.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* **ci:** attach EdgeDriver directly to the running Maxframe WebView2 window ([3f1d311](https://github.com/joaobispo2077/maxframe/commit/3f1d31183a66847a9efa3606b6504770fc00d5e0))
+* **tauri:** cap diagnostic PATH and test native error and download state ([73fb345](https://github.com/joaobispo2077/maxframe/commit/73fb3458a698f5f9f91728cc61f1393adb94ac5a))
+* **ci:** isolate WebView2 automation on Windows Server 2022 ([877bac4](https://github.com/joaobispo2077/maxframe/commit/877bac4bfc1b385f5c7436f165733c77fdaa6775))
+* **queue:** preserve drive roots, pause on browser locks and requeue failed links ([d921294](https://github.com/joaobispo2077/maxframe/commit/d9212945bdeef8073289af83618bd5c78cad64c4))
+* **desktop:** resolve Tauri CLI, validate media streams and correct Windows quality checks ([cfca453](https://github.com/joaobispo2077/maxframe/commit/cfca453d1ee4db5f6e3ee33fe26825eb279b7826))
+* **test:** resolve Windows short paths before opening the folder picker ([2018fa4](https://github.com/joaobispo2077/maxframe/commit/2018fa46cca0623e9505294b2a30e8056f282900))
+* **desktop:** select the running Tauri target with classic Edge WebDriver ([dac98d7](https://github.com/joaobispo2077/maxframe/commit/dac98d7305fd70d877b681e4952992e3e9f75541))
+* **desktop:** update yt-dlp and support optional YouTube cookies in Settings ([ddea567](https://github.com/joaobispo2077/maxframe/commit/ddea5673fd5779c784c909f62d6c3d13e1664e0b))
+* **deps:** use the patched workspace Vite version for main and preload ([11da89c](https://github.com/joaobispo2077/maxframe/commit/11da89c9f79d362d38216930ab5e28b84b5c823b))
+
+
+### Features
+
+* **desktop:** launch Maxframe with Tauri and manage MP4 and MP3 downloads in Rust ([09219e6](https://github.com/joaobispo2077/maxframe/commit/09219e6cbfe0d506eacbc78ccbf403dc9c6b9bef))
+* **renderer:** show download sizes for the best format and each quality option ([40841d8](https://github.com/joaobispo2077/maxframe/commit/40841d84c3ec8f3f132693ce59f9d0df22230b3c))
+* **tauri:** support Firefox and Vivaldi sessions, retry downloads and reuse media analysis ([87286a0](https://github.com/joaobispo2077/maxframe/commit/87286a0c49ae8a707bc6723e77e1ea34f0ead55e))
+
 # [1.11.0](https://github.com/joaobispo2077/maxframe/compare/v1.10.0...v1.11.0) (2026-10-28)
 
 

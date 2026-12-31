@@ -1,7 +1,7 @@
 {
   "name": "maxframe",
   "description": "Maxframe is a Windows desktop application for downloading YouTube videos and audio in your preferred quality.",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "private": true,
   "type": "module",
   "author": "vitor",
